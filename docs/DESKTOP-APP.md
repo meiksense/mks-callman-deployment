@@ -4,8 +4,11 @@ Your users run the Callman desktop app. This page covers how a new version
 reaches them — something you do once in the admin panel instead of sending
 files to every person.
 
-Nothing leaves your network. We hand you the installers; you upload them into
-your own deployment; the desktops download from your own storage.
+A new version gets into your deployment one of two ways: **Check for updates**
+in the admin panel downloads it from our releases on GitHub, or, when your
+server has no route to GitHub, you download it elsewhere and upload the folder.
+Either way the desktops download from your own storage, and nothing reaches
+them until you press **Publish**.
 
 **There is one desktop build for every company.** The folder we deliver has no
 server address inside; each desktop learns yours on its own computer — from
@@ -17,11 +20,23 @@ admin panel's **Connect desktops** card prepares all three. See
 
 ## 1. What you get from us
 
-A folder per desktop version, the same for every company. Each on-prem release
-of this repository carries it as `callman-onprem-desktop-<version>.zip` (and
-its files one by one) on the release page, for example
-`https://github.com/meiksense/mks-callman-deployment/releases/tag/v1.1.0`; we
-can also send it to you. Unpack the zip; the folder contains:
+A folder per desktop version, the same for every company. Two kinds of release
+on this repository's [releases page](https://github.com/meiksense/mks-callman-deployment/releases)
+carry it, as `callman-onprem-desktop-<version>.zip` and its files one by one:
+
+- **`v<x.y.z>`**, a full on-prem release: new images, chart and desktop.
+- **`desktop-v<x.y.z>`**, a desktop-only release: a desktop fix that needs no
+  new server. Your server stays as it is; only the desktops update.
+
+The two share one numbering: after on-prem 1.1.0, a desktop fix may be
+`desktop-v1.1.1` and the next full release then `v1.1.2`.
+
+Each desktop names the **oldest Callman server it works with**
+(`minServerVersion` in `build-manifest.json` and in the release's
+`release.json`). The admin panel refuses a desktop that needs a newer server
+than yours, whichever way it arrives: upgrade the stack first.
+
+Unpack the zip; the folder contains:
 
 | File | What it is |
 |---|---|
@@ -30,7 +45,7 @@ can also send it to you. Unpack the zip; the folder contains:
 | `Callman-<version>-arm64.dmg`, `…-x64.dmg` | the macOS installers a person runs |
 | `Callman-<version>-arm64.zip`, `…-x64.zip` | what the automatic update installs on macOS — **not** for installing by hand |
 | `latest.yml`, `latest-mac.yml` | describe the release: which file, how big, and its checksum |
-| `build-manifest.json` | the version and build this folder holds (`"universal": true`: it serves every company) |
+| `build-manifest.json` | the version and build this folder holds (`"universal": true`: it serves every company), and `minServerVersion` |
 | `README-DELIVERY.txt` | the short version of this page |
 
 **Upload all of it.** The `.yml` files are not optional extras — they are how the
@@ -40,6 +55,11 @@ release uploaded without them cannot be published.
 The build is signed (macOS Developer ID + notarization). An unsigned build is
 clearly marked as such in the delivered folder and in the panel; macOS cannot
 auto-update from one, so it is only ever for our own testing.
+
+Next to the files, each release has `release.json` (every file with its
+sha256) and `release.json.sig`, its signature with our release key. **Check for
+updates** verifies it before it offers or downloads anything; to check a
+download by hand, see [SECURITY.md](../SECURITY.md#verify-before-installing).
 
 ---
 
@@ -91,8 +111,8 @@ interrupted at 90% starts again from zero.
 The *Local volume* provider also works, with one requirement: every Callman
 container has to see the same directory, because the API process — not only the
 storage gateway — writes and serves these files. Compose handles that. On
-Kubernetes the volume must be `ReadWriteMany`; the chart refuses to install
-otherwise and says so.
+Kubernetes the volume must be `ReadWriteMany`; the chart does not check this for
+you.
 
 **The storage service itself needs nothing special when you upgrade.** It runs the
 same image as the backend, so `CALLMAN_VERSION` → `docker compose pull` →
@@ -103,6 +123,34 @@ API. What matters is that a provider is *connected*.
 ---
 
 ## 3. Publishing a release
+
+### With Check for updates
+
+Admin panel → **Desktop Releases** → **Check for updates**. Nothing is read
+from GitHub until you press it.
+
+1. **Check.** The card shows your server's version, the desktop published
+   here, and every newer desktop we have released, each marked **Works with
+   this server** or **Needs server X+**. A newer full release is named too; the
+   panel does not upgrade the server.
+2. **Download.** The backend downloads that version's installers from GitHub
+   into your storage, one file at a time, through the same checks as an upload
+   (see below). You can leave the page; it carries on. A file that fails shows
+   why; **Download again** retries only what is missing. If the backend
+   restarts mid-download, the file it was fetching stays at **Downloading**
+   until its claim expires (`STORAGE_UPLOAD_CLAIM_STALE_MS`, 30 minutes by
+   default); then **Check for updates** → **Finish download** fetches the rest.
+3. **Publish**, when every file says **Stored**.
+
+The backend needs HTTPS to `api.github.com`, `github.com`,
+`objects.githubusercontent.com` and `release-assets.githubusercontent.com`.
+Behind a proxy, set `DESKTOP_UPDATES_PROXY_URL` (or `HTTPS_PROXY` / `NO_PROXY`)
+on the backend — [ENVIRONMENT.md](ENVIRONMENT.md#desktop-updates-from-github).
+Without any route to GitHub, use the upload below: download
+`callman-onprem-desktop-<version>.zip` on a computer that has access, unpack it
+and drop the folder.
+
+### By uploading the folder
 
 Admin panel → **Desktop Releases** → **Upload a build**.
 
@@ -125,6 +173,7 @@ user a **Restart** button. Nobody has to be told anything.
 | not the size the update file declares | Same cause: the folder has been mixed with another build's files. |
 | is not part of this release | You are uploading a file no update file mentions — probably a leftover from an older folder. |
 | not newer than the published version | Callman would then show no update at all to anyone. To undo a bad release, publish a **higher** version, never a lower one. |
+| needs Callman server X or newer | This desktop calls the server in ways yours does not support yet. Upgrade the stack first, then add the desktop. |
 | the request timeout is too short | `HTTP_REQUEST_TIMEOUT_MS` — see §2. |
 | no storage is connected | Connect one under **Storage** first. |
 
@@ -133,7 +182,8 @@ user a **Restart** button. Nobody has to be told anything.
 The **Require this update** checkbox makes the app block users on older versions
 until they take it. Leave it off unless you mean it — confirm the release is
 healthy in the wild for a day first, and remember you can turn it off again from
-the release list at any time.
+the release list at any time. To require it from chosen people first, edit the
+version under **All releases** and set its forced update to targeted users.
 
 ---
 

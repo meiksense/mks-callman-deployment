@@ -433,6 +433,24 @@ company / managed / personal calls and HTTPS providers go through it, a host in
 `AI_NO_PROXY` goes direct, and with the proxy down AI calls fail with
 *Could not reach … (proxy address)* rather than going around it.
 
+### Desktop updates from GitHub
+
+The admin panel's **Desktop Releases → Check for updates** has the backend
+read our releases on GitHub and download the chosen desktop build into your
+storage ([DESKTOP-APP.md](DESKTOP-APP.md#3-publishing-a-release)). It runs only
+when an admin presses the button.
+
+| Variable | Default | Description |
+|---|---|---|
+| `DESKTOP_UPDATES_PROXY_URL` | _(unset — `HTTPS_PROXY` / `NO_PROXY` when set, else direct)_ | Forward proxy for the check and the download only: `http://host:port` or `https://host:port`, credentials in the URL if the proxy wants them. The hosts it reaches: `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`. |
+| `DESKTOP_UPDATES_REPO` | `meiksense/mks-callman-deployment` | The GitHub repository whose releases are read. Leave it. |
+| `DESKTOP_UPDATES_API_URL` | `https://api.github.com` | The GitHub API base, for a mirror of it. Leave it. |
+
+Only the backend needs them (in Helm: `backend.extraEnv`). A proxy that
+re-signs HTTPS needs its CA in `NODE_EXTRA_CA_CERTS`, as above. Every release
+is signed: a release whose `release.json` signature does not verify is listed
+as not offered and cannot be downloaded.
+
 ### Connecting to old Oracle databases
 
 Callman connects to Oracle **12.1 and newer** without any setup. Older

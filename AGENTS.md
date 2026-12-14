@@ -66,6 +66,7 @@ the first commit in a clone, check `git config user.email`.
 | `grafana/` | Dashboards (JSON) and the generators that write them |
 | `release-manifest.json` | The one list of what a release contains |
 | `cosign.pub` | Public key of the image and chart signatures; customers verify with it. Replace it only together with the `COSIGN_*` secrets of both repositories |
+| `release-signing.pub` | Public key (Ed25519) of the `release.json` signatures. The backend carries the same key for "Check for updates"; replace it only together with `RELEASE_SIGNING_KEY` in the application repository and the key in its backend |
 
 ## Versions and releases
 
@@ -75,8 +76,11 @@ the first commit in a clone, check `git config user.email`.
   `docs/POC-EVALUATION-GUIDE.md` and `docs/THIRD-PARTY.md` must agree with it.
   `node scripts/check-versions.mjs` checks; `node scripts/set-version.mjs
   <onprem> [--cli x.y.z] [--mcp x.y.z]` moves them together.
-- The chart, the backend family, the UI runner, the admin panel and the
-  desktop app share one version.
+- A full release gives the chart, the backend family, the UI runner, the
+  admin panel and the desktop app one version. Between full releases a
+  desktop-only release `desktop-v<version>` can ship a desktop fix; it takes
+  the next free number of the same counter (on-prem 1.1.0, desktop-only
+  1.1.1, the next full release 1.1.2) and changes nothing on `main` here.
 - A release candidate is built by the application repository from `main` here
   and published as a pre-release `v<version>-rc.N`.
 - Promoting a candidate pushes branch `release/v<version>` here and opens a
@@ -84,6 +88,11 @@ the first commit in a clone, check `git config user.email`.
   `.github/workflows/chart.yml` then pushes the chart to
   `oci://registry.meiksense.com/callman/charts/callman` and deletes the
   branch. Customers install from the tag.
+- A desktop-only release is a draft `desktop-v<version>` on `main`, opened by
+  the application repository (`npm run release:onprem:desktop` there).
+  Publishing it creates the tag; `chart.yml` publishes no chart for it and
+  only moves its TaskSense task. Admin panels find it under "Check for
+  updates".
 - Never create or push release tags or publish releases from an agent: the
   release owner does it.
 

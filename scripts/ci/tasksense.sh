@@ -6,8 +6,10 @@
 #   scripts/ci/tasksense.sh move-release-task
 #     moves the release's task — TASK_KEY when the published release names it
 #     (the promote workflow puts <!-- tasksense-task: KEY --> in the notes),
-#     else the newest task labelled callman-release-<version> — to the status
-#     named TASKSENSE_DONE_STATUS, through the workflow's own transition to it
+#     else the newest task labelled callman-release-<version> (for a
+#     desktop-only release, RELEASE_KIND=desktop:
+#     callman-desktop-release-<version>) — to the status named
+#     TASKSENSE_DONE_STATUS, through the workflow's own transition to it
 #
 # Environment:
 #   TASKSENSE_URL           https://tasksense.example.com          (variable)
@@ -16,6 +18,7 @@
 #                           e.g. Done (variable; its id works too)
 #   VERSION                 the released version, e.g. 1.1.0
 #   TASK_KEY                the task's key, e.g. ABC-123 (optional)
+#   RELEASE_KIND            onprem (default) or desktop
 set -euo pipefail
 
 fail() { echo "::error::tasksense: $*" >&2; exit 1; }
@@ -46,7 +49,11 @@ case "${1:-}" in
     else
       # The newest task with the label is this release's: a version released,
       # withdrawn and released again leaves an older one behind.
-      label="callman-release-${VERSION}"
+      if [ "${RELEASE_KIND:-onprem}" = "desktop" ]; then
+        label="callman-desktop-release-${VERSION}"
+      else
+        label="callman-release-${VERSION}"
+      fi
       tql="labels = \"${label}\" ORDER BY created DESC"
       found="$(call GET "/tasks?tql=$(jq -rn --arg v "${tql}" '$v | @uri')&limit=5")"
       id="$(jq -r '(.items // .) | first | .id // empty' <<< "${found}")"

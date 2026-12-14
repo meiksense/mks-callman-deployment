@@ -47,8 +47,9 @@ on-prem 1.0.x move to 1.1.0 as a new installation:
 | --- | --- |
 | Signed images (cosign) — backend, UI runner, admin panel — linux/amd64 + linux/arm64, with an SBOM and build provenance attached | `registry.meiksense.com/callman/<image>:<version>` — private, a pull-only robot account per customer; the registry scans every image on push |
 | Signed Helm chart (cosign) | `oci://registry.meiksense.com/callman/charts/callman` — private, same robot account |
-| Deployment files (this repository at the tag `v<version>`), the desktop installers, their update files and `release.json` | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page |
+| Deployment files (this repository at the tag `v<version>`), the desktop installers, their update files and a signed `release.json` (every file with its sha256) | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page: `v<version>` for a full release, `desktop-v<version>` for a desktop-only one |
 | The public key the images and the chart are signed with | [`cosign.pub`](cosign.pub) in this repository |
+| The public key `release.json` is signed with (Ed25519) | [`release-signing.pub`](release-signing.pub) in this repository; the admin panel's **Check for updates** carries the same key |
 
 Install from a tag, and pull images by the version the release names.
 
@@ -66,6 +67,16 @@ Log in to the registry first (`cosign login registry.meiksense.com`, or
 you through a second channel before the first install — a signature only
 proves who holds the key. In an air-gapped network, verify while the bundle is
 built (`scripts/helm-airgap-bundle.sh` runs where the registry is reachable).
+
+The desktop files of a release, before you carry them into your network
+(OpenSSL 3; `release.json` and `release.json.sig` from the release page):
+
+```bash
+openssl base64 -d -A -in release.json.sig -out release.json.sig.bin
+openssl pkeyutl -verify -pubin -inkey release-signing.pub -rawin \
+  -in release.json -sigfile release.json.sig.bin      # Signature Verified Successfully
+sha256sum callman-onprem-desktop-<version>.zip          # equals its sha256 in release.json
+```
 
 ## Disclosure
 

@@ -219,6 +219,7 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
 | [`release-manifest.json`](release-manifest.json) | The versions this release contains (on-prem, chart, desktop, CLI, MCP) |
 | [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability, supported versions, what each release publishes and how to verify it |
 | [`cosign.pub`](cosign.pub) | The public key the images and the chart are signed with (`cosign verify --key cosign.pub …`) |
+| [`release-signing.pub`](release-signing.pub) | The public key each release's `release.json` is signed with — see [SECURITY.md](SECURITY.md#verify-before-installing) |
 
 ---
 

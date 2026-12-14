@@ -57,6 +57,40 @@ env:
   REGISTRY: registry.meiksense.com
 
 jobs:
+  # A release published without its tag (GitHub names it "untagged-…" when a
+  # draft lost its tag) would skip every job below without a word. Fail loudly
+  # instead, with the way back.
+  tag:
+    name: Release tag
+    if: >-
+      github.event_name == 'release'
+      && github.event.release.prerelease == false
+      && !startsWith(github.event.release.tag_name, 'v')
+      && !startsWith(github.event.release.tag_name, 'desktop-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The release has no release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          TARGET: ${{ github.event.release.target_commitish }}
+        run: |
+          {
+            echo "## Release published without its tag"
+            echo
+            echo "Release ${RELEASE_ID} was published with the tag \`${TAG}\` (target \`${TARGET}\`), not \`v<x.y.z>\` or \`desktop-v<x.y.z>\`: no chart was published and no task moved. To publish it again with its tag:"
+            echo
+            echo '```'
+            echo "gh api -X PATCH repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID} -F draft=true -f tag_name=<v<x.y.z> or desktop-v<x.y.z>> -f target_commitish=${TARGET}"
+            echo "gh api -X DELETE repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+            echo '```'
+            echo
+            echo "Then open the draft and press Publish release."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Release ${RELEASE_ID} was published with the tag ${TAG}, not v<x.y.z> or desktop-v<x.y.z>. The run summary has the way back."
+          exit 1
+
   publish:
     name: Publish the chart
     if: >-

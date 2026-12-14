@@ -171,6 +171,7 @@ jobs:
           gh release upload "${TAG}" --clobber "dist/callman-${VERSION}.tgz"
           gh release view "${TAG}" --json body -q .body > notes.md
           if ! grep -q '^\*\*Chart\*\* ' notes.md; then
+            # shellcheck disable=SC2016 # the backticks are Markdown
             printf '\n\n**Chart** `oci://%s` version %s (`%s`)\n' "${REF%@*}" "${VERSION}" "${REF#*@}" >> notes.md
             gh release edit "${TAG}" --notes-file notes.md
           fi

@@ -43,6 +43,7 @@ and set `PUBLIC_API_BASE_URL` to the public address ([DESKTOP-APP.md](DESKTOP-AP
 | Slack webhook | Notification connections | Only if someone creates one |
 | An OpenAPI URL in **AI Knowledge** | The backend and worker fetch the definition (and re-fetch it daily if set so) | Only if an admin adds a source by URL; uploading the file instead needs no network ([AI-KNOWLEDGE.md](AI-KNOWLEDGE.md)) |
 | `download.oracle.com` | Oracle Instant Client for Oracle 11g | Only when an admin clicks **Download from Oracle**; uploading the package instead needs no internet |
+| `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | **Check for updates** on the Desktop Releases page: the list of our releases and the desktop installers | Only when an admin presses it; uploading the build folder instead needs no internet. Through a proxy: `DESKTOP_UPDATES_PROXY_URL` — [ENVIRONMENT.md](ENVIRONMENT.md#desktop-updates-from-github) |
 
 ## Outbound from a user's workstation (desktop app)
 

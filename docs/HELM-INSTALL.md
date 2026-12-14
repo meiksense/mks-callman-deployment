@@ -24,6 +24,9 @@ panel and UI-test runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`)
   name and token we gave you — or the airgap bundle, section 7.
 - Resource floor: 2 vCPU / 4 GB for the core tier; +2 GB memory per UI-runner
   replica.
+- Hostnames and TLS certificates for Callman and the admin panel, plus one for
+  the mock server if it gets a domain of its own: which ones and how to name
+  them, [NETWORK.md](NETWORK.md#hostnames).
 
 ## 1. Namespace and registry access
 
@@ -106,7 +109,9 @@ admin:
 ```
 
 Neither Route nor Ingress is required — with both off, use
-`kubectl port-forward` (the chart prints the commands after install).
+`kubectl port-forward` (the chart prints the commands after install). With
+them on, the hosts for the backend, the admin panel and the mock server, and a
+complete Ingress example, are in [NETWORK.md](NETWORK.md#hostnames).
 
 ### Public API on a host of its own (optional)
 

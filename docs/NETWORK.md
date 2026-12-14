@@ -4,6 +4,76 @@ What has to reach what, and which optional features go to the internet. Use it f
 the firewall request and for the security review. Everything not listed can stay
 closed.
 
+## Hostnames
+
+Decide the hostnames before you install. Callman needs **two**, a **third** is
+recommended, and two more are optional. Fix them before users start: they end up
+in the desktops' server profiles, in the IT files and connect links the admin
+panel generates, in the desktop update feed and in every published mock URL.
+Changing one later means touching all of those.
+
+| Host | Example | Who reaches it | Needed | Helm values | Compose / your proxy |
+| --- | --- | --- | --- | --- | --- |
+| **Callman** (backend API) | `callman.corp.internal` | Desktops, the `callme` CLI, `callman-mcp`, CI agents, Grafana; desktops download their updates from it | **Yes** | `backend.ingress.host`, `backend.publicApiBaseUrl: https://callman.corp.internal` | Host → `:8080`, `PUBLIC_API_BASE_URL` |
+| **Admin panel** | `callman-admin.corp.internal` | Callman administrators' browsers only; desktop installer uploads (up to 2 GB) go here | **Yes** | `admin.ingress.host` | Host → `:5100` |
+| **Mock server** | `callman-mock.corp.internal` | Applications under test, CI, load generators; mocks are called **anonymously** | Recommended | `mock.ingress.host` | Host → `:8082`, `MOCK_PUBLIC_BASE_URL`, `MOCK_SERVE_ON_API=false` |
+| Public API (integrations) | `callman-api.corp.internal` | Only the monitoring / SIEM network, only `/api/public` ([PUBLIC_API.md](PUBLIC_API.md)) | Optional | `publicApi.ingress.host` | Host → `:8080`, `/api/public/` only |
+| Storage gateway | none: path `/storage` on the Callman host | Desktops and CI that upload or download large files ([STORAGE.md](STORAGE.md)) | With the storage gateway | `storage.ingress.host: callman.corp.internal`, `storage.publicUrl: https://callman.corp.internal` | `/storage/` on the Callman host → `:8081`, `CALLMAN_STORAGE_PUBLIC_URL` |
+
+The worker, AI worker, UI-test runner, MongoDB and Redis need no hostname: nothing
+outside the cluster or host calls them. On OpenShift use the same keys under
+`route` instead of `ingress`.
+
+**Why separate hosts.**
+
+- **The admin panel has a host of its own** so that you can keep it reachable only
+  from the admins' network or VPN while desktops still reach the API.
+- **Mocks get a host of their own** so that anonymous traffic from the systems under
+  test stays off the API's hostname and can have its own firewall, WAF and TLS
+  policy. Without a mock host, the chart serves mocks on
+  `callman.corp.internal/mock/…`, which works too ([MOCK-SERVER.md](MOCK-SERVER.md)).
+  Moving to a mock host later changes every mock URL. Old URLs get a `307`
+  redirect, but not every client follows redirects.
+
+**How to name them.**
+
+- **One prefix and one level: `callman`, `callman-admin`, `callman-mock`.** A
+  company wildcard certificate for `*.corp.internal` then covers all of them.
+  Nested names such as `admin.callman.corp.internal` need a certificate of their
+  own for `*.callman.corp.internal`.
+- **Keep the main host short and leave `api` out of it.** Users type it into the
+  desktop's first-run screen.
+- **For test and production side by side, put the environment right after the
+  product:** `callman-test`, `callman-test-admin`, `callman-test-mock`.
+- **Use HTTPS on every host.** The macOS updater refuses `http://`. If the
+  certificates come from an internal CA, the workstations must trust that CA
+  (MDM / GPO).
+- **On OpenShift, set the Route hosts to these names** rather than the generated
+  `*.apps.<cluster-domain>` ones, so that moving to another cluster does not
+  change them.
+
+Helm example with ingress-nginx:
+
+```yaml
+backend:
+  publicApiBaseUrl: https://callman.corp.internal
+  ingress:
+    enabled: true
+    className: nginx
+    host: callman.corp.internal
+    tls: [{ hosts: [callman.corp.internal], secretName: callman-tls }]
+admin:
+  ingress:
+    enabled: true
+    className: nginx
+    host: callman-admin.corp.internal
+    tls: [{ hosts: [callman-admin.corp.internal], secretName: callman-admin-tls }]
+mock:
+  ingress:                      # enabled follows backend.ingress
+    host: callman-mock.corp.internal
+    tls: [{ hosts: [callman-mock.corp.internal], secretName: callman-mock-tls }]
+```
+
 ## Inbound (to the Callman host)
 
 | Port | Service | Who connects | Notes |

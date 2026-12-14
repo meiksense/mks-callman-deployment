@@ -43,6 +43,9 @@ desktop app is released on its own versions; see
   storage you own) needs no extra image and ~100 MB RAM.
 - Ports **8080** (API), **5100** (admin panel) and **8082** (mock server) free
   — all configurable — plus **8081** if you enable the storage gateway.
+- **Hostnames and TLS certificates** for real use: two (Callman and the admin
+  panel), three with a mock domain. Which ones and how to name them:
+  [NETWORK.md](NETWORK.md#hostnames).
 
 **From us, before you begin:**
 
@@ -332,7 +335,8 @@ Do these before handing the system to users.
 
 The containers speak plain HTTP. For real use, put your own reverse proxy
 (nginx, HAProxy, F5, …) with your TLS certificate in front of them; Callman
-needs no certificate itself. What goes where:
+needs no certificate itself. The hostnames to create and how to name them are
+in [NETWORK.md](NETWORK.md#hostnames). What goes where:
 
 | Upstream | Proxy route | Must-have settings | Details |
 |---|---|---|---|

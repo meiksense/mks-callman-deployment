@@ -13,7 +13,7 @@ them until you press **Publish**.
 **There is one desktop build for every company.** The folder we deliver has no
 server address inside; each desktop learns yours on its own computer — from
 your IT, from a link you send, or from the address the user types once. The
-admin panel's **Connect desktops** card prepares all three. See
+admin panel's **Desktop app → Install and connect** tab prepares all three. See
 [§11](#11-connecting-desktops-to-your-server).
 
 ---
@@ -127,7 +127,7 @@ API. What matters is that a provider is *connected*.
 
 ### With Check for updates
 
-Admin panel → **Desktop Releases** → **Check for updates**. Nothing is read
+Admin panel → **Desktop app** → **Get a new version** → **Check for updates**. Nothing is read
 from GitHub until you press it.
 
 1. **Check.** The card shows your server's version, the desktop published
@@ -153,7 +153,7 @@ and drop the folder.
 
 ### By uploading the folder
 
-Admin panel → **Desktop Releases** → **Upload a build**.
+Admin panel → **Desktop app** → **Get a new version** → **Upload a build**.
 
 1. **Drop the folder.** The panel reads the three small text files and lists
    every installer it now expects, with sizes.
@@ -190,8 +190,8 @@ version under **All releases** and set its forced update to targeted users.
 
 ## 4. Getting an installer back
 
-The panel keeps every build you upload, and **Desktop Releases → Uploaded
-builds** lists them with their files. Expand a release and press Download on any
+The panel keeps every build you upload, and **Desktop app → Releases →
+Uploaded builds** lists them with their files. Expand a release and press Download on any
 file to pull it back to your own machine.
 
 That is the answer to "I need to install this on one more laptop and I no longer
@@ -213,7 +213,7 @@ Two notes:
 ## 5. The first install
 
 Each computer installs the desktop **by hand, once**: send users the download
-links from **Desktop Releases → Connect desktops** (they serve the release you
+links from **Desktop app → Install and connect** (they serve the release you
 published, from your own storage), or run the installer from the delivered
 folder. On first start the app asks which Callman server to use, unless your
 IT has set it ([§11](#11-connecting-desktops-to-your-server)).
@@ -356,7 +356,7 @@ order, and the first answer wins:
 With none of these, the app opens on **Connect to your company's Callman** and
 asks for the address.
 
-Admin panel → **Desktop Releases** → **Connect desktops** prepares every piece,
+Admin panel → **Desktop app** → **Install and connect** prepares every piece,
 already filled in with `PUBLIC_API_BASE_URL`. You make the files once, not per
 release; make them again only if the server address changes.
 

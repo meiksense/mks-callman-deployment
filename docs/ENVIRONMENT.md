@@ -367,7 +367,7 @@ admin panel, move or remove its data too.
 ### Desktop auto-update
 
 Your administrator uploads the installers we deliver in the admin panel
-(**Desktop Releases → Upload a build**), and every Callman desktop in the
+(**Desktop app → Get a new version**), and every Callman desktop in the
 deployment then updates itself from your own storage. The full runbook is
 [`DESKTOP-APP.md`](./DESKTOP-APP.md).
 
@@ -435,7 +435,7 @@ company / managed / personal calls and HTTPS providers go through it, a host in
 
 ### Desktop updates from GitHub
 
-The admin panel's **Desktop Releases → Check for updates** has the backend
+The admin panel's **Desktop app → Get a new version → Check for updates** has the backend
 read our releases on GitHub and download the chosen desktop build into your
 storage ([DESKTOP-APP.md](DESKTOP-APP.md#3-publishing-a-release)). It runs only
 when an admin presses the button.

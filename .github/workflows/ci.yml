@@ -1,0 +1,152 @@
+# Runs on every pull request and every push to main.
+#
+# These files are the installation: a mistake in them reaches a customer's
+# engineer on a host we cannot see. Each job checks one way that happens.
+#
+#   versions  release-manifest.json, Chart.yaml and the doc headers agree;
+#             every relative link and anchor in the docs resolves
+#   chart     helm lint and template with every ci/*.yaml, the securityContext
+#             of both postures (OpenShift, vanilla), the validation guardrails
+#   compose   docker compose config with .env.example, every profile on
+#   scripts   shellcheck (pinned), bash -n, every script executable
+#   grafana   the generators reproduce the committed dashboards
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A second push supersedes the first; there is nothing to deploy here.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: versions match release-manifest.json
+        run: node scripts/check-versions.mjs
+      - name: links and anchors resolve
+        run: node scripts/ci/check-links.mjs
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+
+      - name: helm lint (all ci values)
+        run: |
+          set -e
+          for f in helm/callman/ci/*.yaml; do
+            echo "== $f"
+            helm lint helm/callman -f "$f"
+          done
+
+      - name: helm template renders (all ci values)
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/rendered"
+          for f in helm/callman/ci/*.yaml; do
+            helm template callman helm/callman -f "$f" > "$RUNNER_TEMP/rendered/$(basename "$f").out"
+          done
+
+      - name: securityContext audit (both postures)
+        run: |
+          set -e
+          # OpenShift posture: no pinned UIDs anywhere (restricted-v2 SCC assigns them)
+          helm template callman helm/callman -f helm/callman/ci/default-values.yaml \
+            --api-versions route.openshift.io/v1 > "$RUNNER_TEMP/ocp.out"
+          if grep runAsUser "$RUNNER_TEMP/ocp.out"; then
+            echo "runAsUser must never be pinned on OpenShift (restricted-v2)" >&2
+            exit 1
+          fi
+          # Vanilla posture: numeric UIDs required (non-numeric image USER + root stores)
+          helm template callman helm/callman -f helm/callman/ci/default-values.yaml > "$RUNNER_TEMP/vanilla.out"
+          grep -q "runAsUser: 1000" "$RUNNER_TEMP/vanilla.out" || { echo "vanilla render must pin runAsUser 1000 for app pods" >&2; exit 1; }
+          grep -q "runAsUser: 999" "$RUNNER_TEMP/vanilla.out" || { echo "vanilla render must pin runAsUser 999 for stores" >&2; exit 1; }
+          echo "OK: OpenShift unpinned, vanilla pinned"
+
+      - name: validation guardrails still fail
+        run: |
+          set -e
+          expect_fail() {
+            if helm template callman helm/callman -f helm/callman/ci/default-values.yaml "$@" > /dev/null 2>&1; then
+              echo "expected template failure for: $*" >&2
+              exit 1
+            fi
+          }
+          expect_fail --set secrets.values.JWT_SECRET=short
+          expect_fail --set secrets.values.JWT_REFRESH_SECRET=ci-jwt-secret-0000000000000000000000001
+          expect_fail --set externalMongo.uri=mongodb://x
+          expect_fail --set backend.ingress.enabled=true --set backend.ingress.host=h --set backend.route.enabled=true
+          expect_fail --set admin.replicaCount=2
+          echo "OK: all guardrails fire"
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config with .env.example
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          docker compose config -q
+          COMPOSE_PROFILES='*' docker compose config -q
+          echo "services: $(COMPOSE_PROFILES='*' docker compose config --services | tr '\n' ' ')"
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned: the runner's own shellcheck is whatever Ubuntu shipped, and a
+      # linter that reports different things in different places cannot gate.
+      - name: install shellcheck 0.11.0
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz" \
+            | tar -xJ --strip-components=1 -C /usr/local/bin shellcheck-v0.11.0/shellcheck
+          shellcheck --version
+
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/ci/*.sh
+
+      - name: syntax and executable bit
+        # A file that lost its executable bit still reads correctly in the
+        # diff. It fails on the customer's first command.
+        run: |
+          set -euo pipefail
+          bad=0
+          for f in scripts/*.sh scripts/ci/*.sh; do
+            bash -n "${f}" || bad=1
+            [ -x "${f}" ] || { echo "not executable: ${f}"; bad=1; }
+          done
+          exit "${bad}"
+
+  grafana:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: generators reproduce the committed dashboards
+        run: |
+          set -euo pipefail
+          python3 grafana/generate-kpi-dashboard.py grafana/callman-kpi.json
+          python3 grafana/generate-quality-usage-dashboards.py
+          if ! git diff --exit-code -- grafana/; then
+            echo "::error::grafana/*.json differ from what the generators write: edit the generator and commit its output"
+            exit 1
+          fi

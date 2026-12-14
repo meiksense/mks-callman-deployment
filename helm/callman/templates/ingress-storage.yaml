@@ -1,0 +1,39 @@
+{{- if and .Values.storage.enabled .Values.storage.ingress.enabled }}
+# The storage gateway on its own path, so it can share the backend's hostname:
+# two Ingress objects may name the same host and the controller merges their
+# paths. `/storage` is a prefix the API never serves, which is why the gateway
+# does not live under `/api`.
+#
+# Large uploads need the controller's body limit OFF and its timeouts raised —
+# the chart sets those annotations itself now (see
+# `callman.ingressTransferAnnotations`), because the 1 MB nginx default rejects a
+# build artifact with a 413 before it ever reaches Callman and an operator has no
+# way to guess that from the symptom. `storage.ingress.annotations` overrides them.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "callman.fullname" . }}-storage
+  labels:
+    {{- include "callman.labels" (dict "root" $ "component" "storage") | nindent 4 }}
+  annotations:
+    {{- include "callman.ingressTransferAnnotations" (dict "annotations" .Values.storage.ingress.annotations "mode" "upload") | nindent 4 }}
+spec:
+  {{- with .Values.storage.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ required "storage.ingress.host is required when storage.ingress.enabled" .Values.storage.ingress.host | quote }}
+      http:
+        paths:
+          - path: {{ .Values.storage.ingress.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "callman.fullname" . }}-storage
+                port:
+                  name: http
+  {{- with .Values.storage.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

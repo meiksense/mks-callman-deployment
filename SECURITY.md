@@ -1,0 +1,58 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please report privately rather than opening a public issue:
+
+**security@meiksense.com**
+
+Include:
+
+- The version — `curl https://<your-host>/version`
+- What you observed, and how to reproduce it
+- The impact as you see it
+
+We acknowledge within two business days. For a confirmed critical issue we aim
+to ship a fix within five, and we will tell you if that is going to slip rather
+than let the clock run. Security fixes are marked as such in the release notes.
+
+Everything that is not a vulnerability — support, licences, registry tokens —
+goes to **info@meiksense.com**.
+
+## What is in scope
+
+This repository holds the deployment files for Callman on-prem 1.1.0 and later
+— the Compose stack, the Helm chart, the scripts, the Grafana dashboards and
+the documentation. Issues in those belong here.
+
+Issues in the **application** itself (backend, admin panel, desktop app, CLI,
+MCP server) also go to the address above, not to a public issue tracker, even
+though its source is not in this repository.
+
+Out of scope: findings against a customer's own installation that stem from
+how it was configured rather than from what we ship. If you are unsure which
+one you have found, report it and we will work it out.
+
+## Supported versions
+
+The current minor release and the one before it receive security fixes. These
+deployment files are for Callman on-prem **1.1.0** or later. Installations on
+on-prem 1.0.x move to 1.1.0 as a new installation:
+[docs/INSTALL.md](docs/INSTALL.md#coming-from-on-prem-10x) (Compose),
+[docs/HELM-INSTALL.md](docs/HELM-INSTALL.md#coming-from-on-prem-10x) (Helm).
+
+## What we publish with each release
+
+| | Where |
+| --- | --- |
+| Images (backend, UI runner, admin panel), linux/amd64 + linux/arm64, with an SBOM and build provenance attached | `registry.meiksense.com/callman/<image>:<version>` — private, a pull-only robot account per customer; the registry scans every image on push |
+| Helm chart | `oci://registry.meiksense.com/callman/charts/callman` — private, same robot account |
+| Deployment files (this repository at the tag `v<version>`), the desktop installers, their update files and `release.json` | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page |
+
+Install from a tag, and pull images by the version the release names.
+
+## Disclosure
+
+We will credit you when the fix ships, unless you prefer otherwise. We ask that
+you give us the time above before publishing, and we will not ask you to stay
+quiet indefinitely.

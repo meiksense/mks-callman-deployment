@@ -1,0 +1,219 @@
+# Publishes the Helm chart when a Callman on-prem release is published.
+#
+# The application repository's promote workflow (after a release candidate
+# passed testing) pushes branch release/v<x.y.z> here and opens a DRAFT
+# release v<x.y.z> on it, with the desktop installers and release.json
+# attached. Publishing that draft creates the tag v<x.y.z> on the branch and
+# runs this workflow:
+#
+#   package the chart at the tag (version and appVersion = the tag's version)
+#   → push to oci://registry.meiksense.com/callman/charts/callman
+#   → sign it with cosign when COSIGN_PRIVATE_KEY is set
+#   → attach it to the release, add it to the notes, delete release/v<x.y.z>
+#   → optional: move the release's TaskSense task on (job `tasksense`)
+#
+# Pre-releases (the v<x.y.z>-rc.N candidates) do not run it: their chart is
+# pushed to the test path by the application repository.
+#
+# A manual run can publish to the test path instead of the customer one.
+#
+# Secrets:
+#   HARBOR_USERNAME     a robot account allowed to push the chart (robot$…)
+#   HARBOR_TOKEN        its token
+#   COSIGN_PRIVATE_KEY  optional: the cosign private key (PEM) to sign the chart
+#   COSIGN_PASSWORD     its password
+# Optional — the TaskSense task (job `tasksense`, skipped while TASKSENSE_URL is unset):
+#   secret   TASKSENSE_TOKEN        API token allowed to edit the release task
+#   variable TASKSENSE_URL          https://<your TaskSense>
+#   variable TASKSENSE_DONE_STATUS  the status to move it to, by name (e.g. Done) or id
+
+name: Chart
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish the chart for (v<x.y.z>)"
+        required: true
+      test:
+        description: "Push to the test path (callman-test/charts) instead of the customer one"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # uploads the chart, edits the release notes, deletes the release branch
+
+concurrency:
+  group: chart-${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: registry.meiksense.com
+
+jobs:
+  publish:
+    name: Publish the chart
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SIGN: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+      - uses: azure/setup-helm@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: version from the tag
+        id: version
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
+        run: |
+          set -euo pipefail
+          [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the release tag ${TAG} is not v<x.y.z>"; exit 1; }
+          version="${TAG#v}"
+          manifest="$(node -p 'require("./release-manifest.json").onprem')"
+          if [ "${manifest}" != "${version}" ]; then
+            echo "::error::release-manifest.json at ${TAG} names on-prem ${manifest}, the tag ${version}"
+            exit 1
+          fi
+          node scripts/check-versions.mjs
+          if [ "${TEST}" = "true" ]; then
+            project="callman-test"
+          else
+            project="callman"
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "project=${project}" >> "${GITHUB_OUTPUT}"
+          echo "chart ${version} -> oci://${REGISTRY}/${project}/charts/callman"
+
+      - name: package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PROJECT: ${{ steps.version.outputs.project }}
+        run: |
+          set -euo pipefail
+          work="${RUNNER_TEMP}/chart"
+          mkdir -p "${work}"
+          cp -R helm/callman "${work}/"
+          if [ "${PROJECT}" != "callman" ]; then
+            # The test path serves the test images.
+            sed -i "s#${REGISTRY}/callman/#${REGISTRY}/${PROJECT}/#g" "${work}/callman/values.yaml"
+          fi
+          helm lint --strict "${work}/callman" -f helm/callman/ci/default-values.yaml
+          helm package "${work}/callman" -d dist --version "${VERSION}" --app-version "${VERSION}"
+
+      - name: push
+        id: push
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_TOKEN: ${{ secrets.HARBOR_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PROJECT: ${{ steps.version.outputs.project }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HARBOR_USERNAME}" ] || [ -z "${HARBOR_TOKEN}" ]; then
+            echo "::error::HARBOR_USERNAME and HARBOR_TOKEN must be set"
+            exit 1
+          fi
+          repo="oci://${REGISTRY}/${PROJECT}/charts"
+          printf '%s' "${HARBOR_TOKEN}" | helm registry login "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
+          out="$(helm push "dist/callman-${VERSION}.tgz" "${repo}" 2>&1)"
+          printf '%s\n' "${out}"
+          digest="$(printf '%s\n' "${out}" | sed -n 's/^Digest: *//p' | head -n1)"
+          if [ -z "${digest}" ]; then
+            echo "::error::helm push printed no digest"
+            exit 1
+          fi
+          echo "ref=${repo#oci://}/callman@${digest}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install cosign
+        if: env.SIGN == 'true'
+        uses: sigstore/cosign-installer@v3
+
+      - name: sign
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_TOKEN: ${{ secrets.HARBOR_TOKEN }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          REF: ${{ steps.push.outputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${SIGN}" != "true" ]; then
+            echo "::warning::COSIGN_PRIVATE_KEY is not set; the chart is not signed."
+            exit 0
+          fi
+          printf '%s' "${HARBOR_TOKEN}" | cosign login "${REGISTRY}" -u "${HARBOR_USERNAME}" --password-stdin
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY "${REF}"
+          echo "signed ${REF}"
+
+      - if: github.event_name == 'release'
+        name: Release notes, the chart file and the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+          REF: ${{ steps.push.outputs.ref }}
+        run: |
+          set -euo pipefail
+          gh release upload "${TAG}" --clobber "dist/callman-${VERSION}.tgz"
+          gh release view "${TAG}" --json body -q .body > notes.md
+          if ! grep -q '^\*\*Chart\*\* ' notes.md; then
+            # shellcheck disable=SC2016 # the backticks are Markdown
+            printf '\n\n**Chart** `oci://%s` version %s (`%s`)\n' "${REF%@*}" "${VERSION}" "${REF#*@}" >> notes.md
+            gh release edit "${TAG}" --notes-file notes.md
+          fi
+          # The tag keeps the release commit; the branch has served its purpose.
+          if gh api "repos/${GH_REPO}/git/ref/heads/release/${TAG}" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/release/${TAG}"
+            echo "deleted branch release/${TAG}"
+          fi
+          {
+            echo "## Chart ${VERSION} published"
+            echo
+            echo "\`helm upgrade callman oci://${REF%@*} --version ${VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Optional: move the release's TaskSense task on. Remove this job (or unset
+  # TASKSENSE_URL) to switch it off.
+  tasksense:
+    name: TaskSense task
+    needs: publish
+    if: github.event_name == 'release' && vars.TASKSENSE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TASKSENSE_URL: ${{ vars.TASKSENSE_URL }}
+      TASKSENSE_TOKEN: ${{ secrets.TASKSENSE_TOKEN }}
+      TASKSENSE_DONE_STATUS: ${{ vars.TASKSENSE_DONE_STATUS }}
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Move the release task
+        env:
+          RELEASE_BODY: ${{ github.event.release.body }}
+        run: |
+          set -euo pipefail
+          # The promote workflow names its task in the notes:
+          # <!-- tasksense-task: KEY -->. Without it the label decides.
+          TASK_KEY="$(printf '%s\n' "${RELEASE_BODY}" | grep -oE 'tasksense-task: [A-Z][A-Z0-9]*-[0-9]+' | tail -n1 | cut -d' ' -f2 || true)"
+          export TASK_KEY
+          if [ -n "${TASK_KEY}" ]; then echo "task named by the release: ${TASK_KEY}"; else echo "the release names no task — finding it by its label"; fi
+          key="$(scripts/ci/tasksense.sh move-release-task)"
+          if [ -n "${key}" ]; then
+            echo "TaskSense task **${key}** moved to ${TASKSENSE_DONE_STATUS}." >> "$GITHUB_STEP_SUMMARY"
+          fi

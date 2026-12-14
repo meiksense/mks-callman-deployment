@@ -1,0 +1,23 @@
+apiVersion: v2
+name: callman
+description: >-
+  Callman on-prem platform — API backend, scenario worker, mock server,
+  optional UI-test runner, admin panel, and optional bundled MongoDB/Redis. Kubernetes/OpenShift
+  alternative to the docker-compose deployment in this repository.
+type: application
+# One version for the whole on-prem release: the chart, the backend family
+# (backend, worker, migrate, mock, storage, ai-worker), the ui-runner and the
+# admin panel all carry it. appVersion = CALLMAN_VERSION is the default image
+# tag of every Callman image and the version they report.
+version: 1.1.0
+appVersion: "1.1.0"
+keywords:
+  - callman
+  - api-testing
+  - on-prem
+home: https://github.com/meiksense/mks-callman-deployment
+sources:
+  - https://github.com/meiksense/mks-callman-deployment
+maintainers:
+  - name: Meiksense
+    email: info@meiksense.com

@@ -22,7 +22,7 @@ reaches it in one of two ways:
 
 | | Proxy rule | `MOCK_PUBLIC_BASE_URL` | Mock URLs look like |
 |---|---|---|---|
-| **A. Mock domain** (recommended) | `mock.corp.internal` → `:8082` | `https://mock.corp.internal` | `https://mock.corp.internal/mock/orders-api/...` |
+| **A. Mock domain** (recommended) | `callman-mock.corp.internal` → `:8082` | `https://callman-mock.corp.internal` | `https://callman-mock.corp.internal/mock/orders-api/...` |
 | **B. Same host as the API** | `location /mock/` on the API host → `:8082` | leave unset (uses `PUBLIC_API_BASE_URL`) | `https://callman.corp.internal/mock/orders-api/...` (unchanged) |
 
 Option A lets you give mocks their own firewall, WAF and TLS policy, and keeps
@@ -48,7 +48,7 @@ After `docker compose pull && docker compose up -d`:
    ```nginx
    server {
      listen 443 ssl;
-     server_name mock.corp.internal;
+     server_name callman-mock.corp.internal;
      # ssl_certificate … ;
      client_max_body_size 2m;          # mock request bodies go up to 1 MB
      proxy_read_timeout 120s;          # a mock may delay its answer by up to 60 s
@@ -64,11 +64,11 @@ After `docker compose pull && docker compose up -d`:
    Option B: inside the API's existing `server` block, add
    `location /mock/ { proxy_pass http://127.0.0.1:8082; proxy_read_timeout 120s; … }`
    above `location /`.
-2. In `.env`: `MOCK_PUBLIC_BASE_URL=https://mock.corp.internal` (option A only)
+2. In `.env`: `MOCK_PUBLIC_BASE_URL=https://callman-mock.corp.internal` (option A only)
    and `MOCK_SERVE_ON_API=false`.
 3. `docker compose up -d` again so the backend picks up the change.
 
-Check it: `curl https://mock.corp.internal/mock-server/version` should answer
+Check it: `curl https://callman-mock.corp.internal/mock-server/version` should answer
 `{"success":true,"data":{…,"service":"mock"}}`.
 
 ### Helm (Kubernetes / OpenShift)

@@ -217,7 +217,8 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
 | [`scripts/check-realtime.sh`](scripts/check-realtime.sh) | Checks that live updates reach desktops through your proxies ([REALTIME.md](docs/REALTIME.md)) |
 | [`grafana/`](grafana/) | Ready Grafana dashboards (KPI, quality, usage) — see [GRAFANA.md](docs/GRAFANA.md) |
 | [`release-manifest.json`](release-manifest.json) | The versions this release contains (on-prem, chart, desktop, CLI, MCP) |
-| [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability, supported versions, what each release publishes |
+| [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability, supported versions, what each release publishes and how to verify it |
+| [`cosign.pub`](cosign.pub) | The public key the images and the chart are signed with (`cosign verify --key cosign.pub …`) |
 
 ---
 

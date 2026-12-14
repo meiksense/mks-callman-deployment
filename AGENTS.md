@@ -65,6 +65,7 @@ the first commit in a clone, check `git config user.email`.
 | `scripts/ci/` | Release automation, not for customers |
 | `grafana/` | Dashboards (JSON) and the generators that write them |
 | `release-manifest.json` | The one list of what a release contains |
+| `cosign.pub` | Public key of the image and chart signatures; customers verify with it. Replace it only together with the `COSIGN_*` secrets of both repositories |
 
 ## Versions and releases
 

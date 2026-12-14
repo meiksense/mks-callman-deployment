@@ -45,11 +45,27 @@ on-prem 1.0.x move to 1.1.0 as a new installation:
 
 | | Where |
 | --- | --- |
-| Images (backend, UI runner, admin panel), linux/amd64 + linux/arm64, with an SBOM and build provenance attached | `registry.meiksense.com/callman/<image>:<version>` — private, a pull-only robot account per customer; the registry scans every image on push |
-| Helm chart | `oci://registry.meiksense.com/callman/charts/callman` — private, same robot account |
+| Signed images (cosign) — backend, UI runner, admin panel — linux/amd64 + linux/arm64, with an SBOM and build provenance attached | `registry.meiksense.com/callman/<image>:<version>` — private, a pull-only robot account per customer; the registry scans every image on push |
+| Signed Helm chart (cosign) | `oci://registry.meiksense.com/callman/charts/callman` — private, same robot account |
 | Deployment files (this repository at the tag `v<version>`), the desktop installers, their update files and `release.json` | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page |
+| The public key the images and the chart are signed with | [`cosign.pub`](cosign.pub) in this repository |
 
 Install from a tag, and pull images by the version the release names.
+
+### Verify before installing
+
+```bash
+cosign verify --key cosign.pub registry.meiksense.com/callman/callman-backend:<version>
+cosign verify --key cosign.pub registry.meiksense.com/callman/callman-ui-runner:<version>
+cosign verify --key cosign.pub registry.meiksense.com/callman/callman-onprem-admin:<version>
+cosign verify --key cosign.pub registry.meiksense.com/callman/charts/callman:<version>
+```
+
+Log in to the registry first (`cosign login registry.meiksense.com`, or
+`docker login`). Compare the fingerprint of `cosign.pub` with the one we give
+you through a second channel before the first install — a signature only
+proves who holds the key. In an air-gapped network, verify while the bundle is
+built (`scripts/helm-airgap-bundle.sh` runs where the registry is reachable).
 
 ## Disclosure
 

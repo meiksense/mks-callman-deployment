@@ -19,17 +19,23 @@ expect("helm/callman/Chart.yaml", "appVersion", chart.match(/^appVersion:\s*"?([
 const CLAIMS = [
   ["on-prem", "onprem", /Callman on-prem\s+(\d+\.\d+\.\d+)/],
   ["chart", "chart", /Helm chart\s+(\d+\.\d+\.\d+)/],
-  ["desktop", "desktop", /desktop\s+\*{0,2}(\d+\.\d+\.\d+)/],
   ["CLI", "cli", /`callme-cli`\)?\s+(\d+\.\d+\.\d+)/],
   ["MCP", "mcp", /`callman-mcp`\)?\s+(\d+\.\d+\.\d+)/],
 ];
 const HEADERS = [
-  ["README.md", /This documentation describes[\s\S]*?\n\n/, ["onprem", "chart", "desktop", "cli", "mcp"]],
-  ["docs/INSTALL.md", /This guide describes[\s\S]*?\n\n/, ["onprem", "desktop", "cli", "mcp"]],
-  ["docs/HELM-INSTALL.md", /This guide describes[\s\S]*?\n\n/, ["onprem", "chart", "desktop", "cli", "mcp"]],
-  ["docs/POC-EVALUATION-GUIDE.md", /Versions this guide describes[\s\S]*?\n\n/, ["onprem", "desktop", "cli", "mcp"]],
-  ["docs/THIRD-PARTY.md", /It describes desktop[^\n]*\n/, ["desktop"]],
+  ["README.md", /This documentation describes[\s\S]*?\n\n/, ["onprem", "chart", "cli", "mcp"]],
+  ["docs/INSTALL.md", /This guide describes[\s\S]*?\n\n/, ["onprem", "cli", "mcp"]],
+  ["docs/HELM-INSTALL.md", /This guide describes[\s\S]*?\n\n/, ["onprem", "chart", "cli", "mcp"]],
+  ["docs/POC-EVALUATION-GUIDE.md", /Versions this guide describes[\s\S]*?\n\n/, ["onprem", "cli", "mcp"]],
 ];
+// The desktop app has its own versions and releases (desktop-v<x.y.z>), so no
+// header names one: a header that does is out of date.
+for (const [file, pattern] of HEADERS) {
+  const header = read(file).match(pattern)?.[0];
+  if (header && /desktop\s+\*{0,2}\d+\.\d+\.\d+/.test(header)) {
+    failures.push(`${file}: the versions header names a desktop version; the desktop is released on its own`);
+  }
+}
 for (const [file, pattern, required] of HEADERS) {
   const header = read(file).match(pattern)?.[0];
   if (!header) {

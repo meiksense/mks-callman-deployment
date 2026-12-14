@@ -10,8 +10,9 @@ Works on vanilla Kubernetes (Ingress) and OpenShift (Route, restricted-v2
 SCC) from the same chart.
 
 This guide describes Callman on-prem 1.1.0 — Helm chart 1.1.0, backend, admin
-panel and UI-test runner 1.1.0, desktop 1.1.0, CLI (`callme-cli`) 1.17.0, MCP
-(`callman-mcp`) 0.21.0.
+panel and UI-test runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`)
+0.21.0. The desktop app is released on its own versions; see
+[DESKTOP-APP.md](DESKTOP-APP.md).
 
 ---
 

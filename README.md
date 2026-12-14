@@ -11,8 +11,9 @@ one command gives you a working install. You can point it at your company's
 existing databases instead.
 
 This documentation describes Callman on-prem 1.1.0 — backend, admin panel and
-UI-test runner 1.1.0, Helm chart 1.1.0, desktop 1.1.0, CLI (`callme-cli`)
-1.17.0, MCP (`callman-mcp`) 0.21.0.
+UI-test runner 1.1.0, Helm chart 1.1.0, CLI (`callme-cli`) 1.17.0, MCP
+(`callman-mcp`) 0.21.0. The desktop app is released on its own versions;
+see [docs/DESKTOP-APP.md](docs/DESKTOP-APP.md).
 
 ---
 
@@ -216,7 +217,7 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
 | [`scripts/autoscale-worker.sh`](scripts/autoscale-worker.sh) | Optional autoscaler — adjusts the worker count from the live backlog |
 | [`scripts/check-realtime.sh`](scripts/check-realtime.sh) | Checks that live updates reach desktops through your proxies ([REALTIME.md](docs/REALTIME.md)) |
 | [`grafana/`](grafana/) | Ready Grafana dashboards (KPI, quality, usage) — see [GRAFANA.md](docs/GRAFANA.md) |
-| [`release-manifest.json`](release-manifest.json) | The versions this release contains (on-prem, chart, desktop, CLI, MCP) |
+| [`release-manifest.json`](release-manifest.json) | The versions this release contains (on-prem, chart, CLI, MCP); the desktop app has its own releases |
 | [`SECURITY.md`](SECURITY.md) | Reporting a vulnerability, supported versions, what each release publishes and how to verify it |
 | [`cosign.pub`](cosign.pub) | The public key the images and the chart are signed with (`cosign verify --key cosign.pub …`) |
 | [`release-signing.pub`](release-signing.pub) | The public key each release's `release.json` is signed with — see [SECURITY.md](SECURITY.md#verify-before-installing) |

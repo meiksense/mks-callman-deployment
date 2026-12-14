@@ -5,7 +5,8 @@
 //
 //   node scripts/set-version.mjs <onprem> [--cli x.y.z] [--mcp x.y.z]
 //
-// The chart and the desktop app carry the on-prem version. The CLI and MCP
+// The chart carries the on-prem version. The desktop app is not here: it has
+// its own versions and its own releases (desktop-v<x.y.z>). The CLI and MCP
 // versions change only when given. Run check-versions.mjs afterwards (CI does).
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -31,7 +32,7 @@ const write = (file, text) => writeFileSync(new URL(file, root), text);
 
 const manifest = JSON.parse(read("release-manifest.json"));
 const old = { ...manifest };
-const next = { ...manifest, onprem, chart: onprem, desktop: onprem, ...extra };
+const next = { ...manifest, onprem, chart: onprem, ...extra };
 write("release-manifest.json", `${JSON.stringify(next, null, 2)}\n`);
 
 const chartFile = "helm/callman/Chart.yaml";
@@ -49,12 +50,10 @@ const HEADERS = [
   ["docs/INSTALL.md", /This guide describes[\s\S]*?\n\n/],
   ["docs/HELM-INSTALL.md", /This guide describes[\s\S]*?\n\n/],
   ["docs/POC-EVALUATION-GUIDE.md", /Versions this guide describes[\s\S]*?\n\n/],
-  ["docs/THIRD-PARTY.md", /It describes desktop[^\n]*\n/],
 ];
 const CLAIMS = [
   [/(Callman on-prem\s+)\d+\.\d+\.\d+/g, next.onprem],
   [/(Helm chart\s+)\d+\.\d+\.\d+/g, next.chart],
-  [/(desktop\s+\*{0,2})\d+\.\d+\.\d+/g, next.desktop],
   [/(`callme-cli`\)?\s+)\d+\.\d+\.\d+/g, next.cli],
   [/(`callman-mcp`\)?\s+)\d+\.\d+\.\d+/g, next.mcp],
 ];

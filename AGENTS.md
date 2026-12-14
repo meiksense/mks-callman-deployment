@@ -72,15 +72,19 @@ the first commit in a clone, check `git config user.email`.
 
 - `main` holds the release being prepared. `release-manifest.json` names it;
   `helm/callman/Chart.yaml` (`version` and `appVersion`) and the "This guide
-  describes" headers in `README.md`, `docs/INSTALL.md`, `docs/HELM-INSTALL.md`,
-  `docs/POC-EVALUATION-GUIDE.md` and `docs/THIRD-PARTY.md` must agree with it.
+  describes" headers in `README.md`, `docs/INSTALL.md`, `docs/HELM-INSTALL.md`
+  and `docs/POC-EVALUATION-GUIDE.md` must agree with it.
   `node scripts/check-versions.mjs` checks; `node scripts/set-version.mjs
   <onprem> [--cli x.y.z] [--mcp x.y.z]` moves them together.
-- A full release gives the chart, the backend family, the UI runner, the
-  admin panel and the desktop app one version. Between full releases a
-  desktop-only release `desktop-v<version>` can ship a desktop fix; it takes
-  the next free number of the same counter (on-prem 1.1.0, desktop-only
-  1.1.1, the next full release 1.1.2) and changes nothing on `main` here.
+- Two kinds of release, each with its own versions:
+  - the **backend stack** `v<version>`: the chart, the backend family, the UI
+    runner and the admin panel, always together under one version, even when
+    only one of them changed. No desktop.
+  - the **desktop app** `desktop-v<version>`, on the desktop's own versions
+    (the same line as the cloud desktop). It names the oldest backend stack it
+    works with (`minServerVersion` in its `release.json`), so it can be far
+    ahead of the stack or behind it. It changes nothing on `main` here, and
+    no header or manifest entry here names a desktop version.
 - A release candidate is built by the application repository from `main` here
   and published as a pre-release `v<version>-rc.N`.
 - Promoting a candidate pushes branch `release/v<version>` here and opens a
@@ -88,11 +92,15 @@ the first commit in a clone, check `git config user.email`.
   `.github/workflows/chart.yml` then pushes the chart to
   `oci://registry.meiksense.com/callman/charts/callman` and deletes the
   branch. Customers install from the tag.
-- A desktop-only release is a draft `desktop-v<version>` on `main`, opened by
-  the application repository (`npm run release:onprem:desktop` there).
+- A desktop release is a draft `desktop-v<version>` on `main`, opened by
+  the application repository (`npm run onprem:desktop:prod` there).
   Publishing it creates the tag; `chart.yml` publishes no chart for it and
   only moves its TaskSense task. Admin panels find it under "Check for
   updates".
+- The application repository builds a candidate with `npm run
+  onprem:backend:test` and promotes it with `npm run onprem:backend:prod`.
+- Release tasks on TaskSense are labelled `callman-onprem-backend-<version>`
+  or `callman-onprem-desktop-<version>`.
 - Never create or push release tags or publish releases from an agent: the
   release owner does it.
 

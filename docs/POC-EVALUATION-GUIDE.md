@@ -6,8 +6,8 @@ how to exercise it, the evidence worth keeping, and the limits we know about —
 [PILOT-QUICKSTART.md](PILOT-QUICKSTART.md); network and egress: [NETWORK.md](NETWORK.md).
 
 Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel and UI-test runner
-1.1.0, desktop 1.1.0, `callme-cli` 1.17.0, `callman-mcp` 0.21.0. Older
-builds differ where noted.
+1.1.0, `callme-cli` 1.17.0, `callman-mcp` 0.21.0, and the desktop app from
+1.1.0 on (it is released on its own versions). Older builds differ where noted.
 
 ## Admin panel (users, groups, roles, tokens, workspaces)
 - **Run:** create a group, add users, flag an approver; log into the panel as `analyst`, `admin`

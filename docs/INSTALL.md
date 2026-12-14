@@ -9,8 +9,9 @@ admin panel, and (unless you bring your own) a MongoDB and Redis — all running
 as containers on one server.
 
 This guide describes Callman on-prem 1.1.0 — backend, admin panel and UI-test
-runner 1.1.0, desktop 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`)
-0.21.0.
+runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`) 0.21.0. The
+desktop app is released on its own versions; see
+[DESKTOP-APP.md](DESKTOP-APP.md).
 
 ---
 

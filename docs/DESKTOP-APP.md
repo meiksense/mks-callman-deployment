@@ -20,16 +20,17 @@ admin panel's **Connect desktops** card prepares all three. See
 
 ## 1. What you get from us
 
-A folder per desktop version, the same for every company. Two kinds of release
+A folder per desktop version, the same for every company. The desktop app is
+released on its own, apart from the server: each **`desktop-v<x.y.z>`** release
 on this repository's [releases page](https://github.com/meiksense/mks-callman-deployment/releases)
-carry it, as `callman-onprem-desktop-<version>.zip` and its files one by one:
+carries it, as `callman-onprem-desktop-<version>.zip` and its files one by one.
+Its notes link each installer. Your server stays as it is; only the desktops
+update.
 
-- **`v<x.y.z>`**, a full on-prem release: new images, chart and desktop.
-- **`desktop-v<x.y.z>`**, a desktop-only release: a desktop fix that needs no
-  new server. Your server stays as it is; only the desktops update.
-
-The two share one numbering: after on-prem 1.1.0, a desktop fix may be
-`desktop-v1.1.1` and the next full release then `v1.1.2`.
+The server (the **backend stack**: backend, UI-test runner, admin panel, Helm
+chart) has its own releases, **`v<x.y.z>`**, with no desktop in them. The two
+version numbers are independent: desktop 1.2.4 may run on server 1.1.0, and a
+new server release does not need a new desktop.
 
 Each desktop names the **oldest Callman server it works with**
 (`minServerVersion` in `build-manifest.json` and in the release's
@@ -131,8 +132,8 @@ from GitHub until you press it.
 
 1. **Check.** The card shows your server's version, the desktop published
    here, and every newer desktop we have released, each marked **Works with
-   this server** or **Needs server X+**. A newer full release is named too; the
-   panel does not upgrade the server.
+   this server** or **Needs server X+**. A newer backend stack release is named
+   too, with a link to its notes; the panel does not upgrade the server.
 2. **Download.** The backend downloads that version's installers from GitHub
    into your storage, one file at a time, through the same checks as an upload
    (see below). You can leave the page; it carries on. A file that fails shows

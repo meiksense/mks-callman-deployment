@@ -2,8 +2,8 @@
 #
 # The application repository's promote workflow (after a release candidate
 # passed testing) pushes branch release/v<x.y.z> here and opens a DRAFT
-# release v<x.y.z> on it, with the desktop installers and release.json
-# attached. Publishing that draft creates the tag v<x.y.z> on the branch and
+# release v<x.y.z> on it (the backend stack), with release.json attached.
+# Publishing that draft creates the tag v<x.y.z> on the branch and
 # runs this workflow:
 #
 #   package the chart at the tag (version and appVersion = the tag's version)
@@ -15,9 +15,9 @@
 # Pre-releases (the v<x.y.z>-rc.N candidates) do not run it: their chart is
 # pushed to the test path by the application repository.
 #
-# A desktop-only release (desktop-v<x.y.z>, opened as a draft by the
-# application repository's onprem-desktop.yml) has no chart: publishing it runs
-# only the TaskSense job.
+# A desktop release (desktop-v<x.y.z>, on the desktop's own versions, opened
+# as a draft by the application repository's onprem-desktop.yml) has no chart:
+# publishing it runs only the TaskSense job.
 #
 # A manual run can publish to the test path instead of the customer one.
 #
@@ -194,7 +194,7 @@ jobs:
 
   # Optional: move the release's TaskSense task on. Remove this job (or unset
   # TASKSENSE_URL) to switch it off.
-  # A desktop-only release skips `publish`; its task moves all the same.
+  # A desktop release skips `publish`; its task moves all the same.
   tasksense:
     name: TaskSense task
     needs: publish
@@ -223,7 +223,7 @@ jobs:
           set -euo pipefail
           case "${TAG}" in
             desktop-v*) RELEASE_KIND=desktop; VERSION="${TAG#desktop-v}" ;;
-            *) RELEASE_KIND=onprem; VERSION="${TAG#v}" ;;
+            *) RELEASE_KIND=backend; VERSION="${TAG#v}" ;;
           esac
           export RELEASE_KIND VERSION
           # The release workflow names its task in the notes:

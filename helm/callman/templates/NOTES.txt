@@ -4,7 +4,8 @@ Components:
   backend      {{ include "callman.image" (dict "root" $ "image" .Values.backend.image) }}
   worker       x{{ .Values.worker.replicaCount }}{{ if .Values.worker.hpa.enabled }} (HPA {{ .Values.worker.hpa.minReplicas }}-{{ .Values.worker.hpa.maxReplicas }}){{ end }}
   admin panel  {{ include "callman.image" (dict "root" $ "image" .Values.admin.image) }}
-  ui-runner    {{ if .Values.uiRunner.enabled }}enabled{{ else }}disabled (uiRunner.enabled=true to opt in){{ end }}
+  ui-runner    {{ if .Values.uiRunner.enabled }}x{{ .Values.uiRunner.replicaCount }}{{ if .Values.uiRunner.hpa.enabled }} (HPA {{ .Values.uiRunner.hpa.minReplicas }}-{{ .Values.uiRunner.hpa.maxReplicas }}){{ end }}{{ else }}off (uiRunner.enabled=false){{ end }}
+  storage      {{ if .Values.storage.enabled }}x{{ .Values.storage.replicaCount }}{{ with (include "callman.storage.publicUrl" .) }}, links on {{ . }}/storage{{ else }}, links relative (no address){{ end }}{{ else }}off (storage.enabled=false){{ end }}
   mock server  {{ if .Values.mock.enabled }}x{{ .Values.mock.replicaCount }}{{ if .Values.mock.hpa.enabled }} (HPA {{ .Values.mock.hpa.minReplicas }}-{{ .Values.mock.hpa.maxReplicas }}){{ end }}{{ if include "callman.mock.routed" . }}, serves /mock/*{{ else }}, NOT routed — the API still serves /mock/*{{ end }}{{ else }}disabled (mock.enabled=true){{ end }}
   mongodb      {{ if .Values.mongo.enabled }}bundled{{ else }}external{{ end }}
   redis        {{ if .Values.redis.enabled }}bundled{{ else }}external{{ end }}
@@ -32,14 +33,30 @@ Components:
 {{- end }}
 
 {{- if .Values.mock.enabled }}
-     Mocks:    {{ include "callman.mock.publicUrl" . | default (.Values.backend.publicApiBaseUrl | default "<backend URL>") }}/mock/<mockId>/...
+     Mocks:    {{ include "callman.mock.publicUrl" . | default (include "callman.backend.publicUrl" . | default "<backend URL>") }}/mock/<mockId>/...
 {{- if not (include "callman.mock.routed" .) }}
 
    The mock server runs but nothing routes /mock/* to it, so the API keeps
    serving mocks itself. Give it an entrance — backend Ingress/Route with a
    host (it joins on /mock), or mock.ingress / mock.route with a host of its
-   own — and the API hands mock traffic over on the next upgrade.
+   own — and the API hands mock traffic over once it is routed.
 {{- end }}
+{{- end }}
+
+{{- if and .Values.storage.enabled (not (include "callman.storage.publicUrl" .)) }}
+
+   The storage gateway runs, but it has no public address (no Ingress/Route
+   of its own or on the backend's host, no storage.publicUrl), so its
+   download links are relative and desktops and CI cannot use them. Give the
+   backend an Ingress/Route host (the gateway joins it on /storage), or set
+   storage.publicUrl, and run helm upgrade.
+{{- end }}
+{{- $api := include "callman.backend.publicUrl" . }}
+{{- if hasPrefix "http://" $api }}
+
+   The API's public address is {{ $api }} (the backend Ingress has no tls).
+   If TLS ends in front of the Ingress, set backend.publicApiBaseUrl to the
+   https:// address: the macOS updater and the MCP sign-in refuse http://.
 {{- end }}
 
 3. First login: the ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD account

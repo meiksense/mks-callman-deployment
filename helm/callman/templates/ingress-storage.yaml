@@ -1,7 +1,7 @@
-{{- if and .Values.storage.enabled .Values.storage.ingress.enabled }}
-# The storage gateway on its own path, so it can share the backend's hostname:
-# two Ingress objects may name the same host and the controller merges their
-# paths. `/storage` is a prefix the API never serves, which is why the gateway
+{{- if include "callman.storage.ingressOn" . }}
+# The storage gateway on its own path. Without storage.ingress.host it shares
+# the backend's host: two Ingress objects may name the same host and the
+# controller merges their paths. `/storage` is a prefix the API never serves, which is why the gateway
 # does not live under `/api`.
 #
 # Large uploads need the controller's body limit OFF and its timeouts raised —
@@ -18,11 +18,11 @@ metadata:
   annotations:
     {{- include "callman.ingressTransferAnnotations" (dict "annotations" .Values.storage.ingress.annotations "mode" "upload") | nindent 4 }}
 spec:
-  {{- with .Values.storage.ingress.className }}
+  {{- with (.Values.storage.ingress.className | default .Values.backend.ingress.className) }}
   ingressClassName: {{ . }}
   {{- end }}
   rules:
-    - host: {{ required "storage.ingress.host is required when storage.ingress.enabled" .Values.storage.ingress.host | quote }}
+    - host: {{ required "storage.ingress.host (or backend.ingress.host) is required for the storage Ingress" (include "callman.storage.host" .) | quote }}
       http:
         paths:
           - path: {{ .Values.storage.ingress.path }}
@@ -32,8 +32,8 @@ spec:
                 name: {{ include "callman.fullname" . }}-storage
                 port:
                   name: http
-  {{- with .Values.storage.ingress.tls }}
+  {{- with (include "callman.storage.ingressTls" .) }}
   tls:
-    {{- toYaml . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 {{- end }}

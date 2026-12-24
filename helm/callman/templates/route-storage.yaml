@@ -1,4 +1,4 @@
-{{- if and .Values.storage.enabled .Values.storage.route.enabled }}
+{{- if include "callman.storage.routeOn" . }}
 # OpenShift Route for the storage gateway. A Route has no body-size limit of its
 # own, but the cluster's HAProxy router does apply timeouts — for large transfers
 # set them per route, e.g.
@@ -13,7 +13,7 @@ metadata:
   annotations:
     {{- include "callman.ingressTransferAnnotations" (dict "annotations" .Values.storage.route.annotations "mode" "upload") | nindent 4 }}
 spec:
-  {{- with .Values.storage.route.host }}
+  {{- with (include "callman.storage.host" .) }}
   host: {{ . | quote }}
   {{- end }}
   path: {{ .Values.storage.ingress.path }}

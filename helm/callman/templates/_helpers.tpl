@@ -307,8 +307,11 @@ bad values file fails to render with an actionable message.
 {{- end -}}
 {{- end -}}
 {{- if .Values.storage.enabled -}}
-{{- if and .Values.storage.ingress.enabled .Values.storage.route.enabled -}}
-{{- fail "storage.ingress.enabled and storage.route.enabled are mutually exclusive (Ingress for vanilla k8s, Route for OpenShift)" -}}
+{{- if and (include "callman.storage.ingressOn" .) (include "callman.storage.routeOn" .) -}}
+{{- fail "the storage gateway cannot have both an Ingress and a Route: set storage.ingress.enabled or storage.route.enabled to false (Ingress for vanilla k8s, Route for OpenShift)" -}}
+{{- end -}}
+{{- if and (eq (toString .Values.storage.route.enabled) "true") (not (include "callman.storage.host" .)) (not .Values.storage.publicUrl) -}}
+{{- fail "storage.route.enabled without a host: set storage.route.host (or backend.route.host to share it), or storage.publicUrl to the generated route host — Callman embeds it in every download link" -}}
 {{- end -}}
 {{- if .Values.storage.localVolume.enabled -}}
 {{/* RWX is required whatever the replica count, because the claim is mounted by
@@ -320,14 +323,10 @@ bad values file fails to render with an actionable message.
 {{- if not (has "ReadWriteMany" .Values.storage.localVolume.accessModes) -}}
 {{- fail "storage.localVolume requires storage.localVolume.accessModes to include ReadWriteMany — the API and the gateway both mount it (the API writes and serves desktop release artifacts). Use S3/MinIO instead if ReadWriteMany is unavailable." -}}
 {{- end -}}
-{{- else -}}
-{{/* Without a local volume the gateway is a pure connector, so it needs a
-     provider to connect to — and a public URL, or every download link it hands
-     out is relative and unusable from another host. */}}
-{{- if not .Values.storage.publicUrl -}}
-{{- fail "storage.publicUrl is required when storage.enabled: it is the address clients reach the gateway on, and Callman embeds it in every download link (e.g. https://callman.example.local)" -}}
 {{- end -}}
-{{- end -}}
+{{/* No public URL (no Ingress/Route and no publicApiBaseUrl) is not an error:
+     the gateway is on by default and starts anyway. NOTES.txt says that its
+     download links stay relative until an address is set. */}}
 {{- end -}}
 {{- end -}}
 
@@ -401,8 +400,10 @@ that release uploads simply do not work, with no hint as to why.
 Unknown annotations are ignored by other controllers, so naming both nginx and
 HAProxy keys costs nothing.
 
-  mode "upload"   both directions: body limit off AND long timeouts (admin panel)
-  mode "download" timeouts only: nothing large is uploaded here (backend, storage)
+  mode "upload"   both directions: body limit off AND long timeouts (admin panel, storage)
+  mode "api"      long timeouts and a 16 MB body limit (backend): the API takes
+                  imports, fixture files and MCP calls of several MB, above the
+                  1 MB nginx default, but never a build artifact
 */}}
 {{- define "callman.ingressTransferAnnotations" -}}
 {{- $mode := .mode -}}
@@ -413,6 +414,8 @@ HAProxy keys costs nothing.
 {{- if eq $mode "upload" -}}
 {{- $_ := set $defaults "nginx.ingress.kubernetes.io/proxy-body-size" "0" -}}
 {{- $_ := set $defaults "nginx.ingress.kubernetes.io/proxy-request-buffering" "off" -}}
+{{- else if eq $mode "api" -}}
+{{- $_ := set $defaults "nginx.ingress.kubernetes.io/proxy-body-size" "16m" -}}
 {{- end -}}
 {{- toYaml (merge (deepCopy (default (dict) .annotations)) $defaults) -}}
 {{- end -}}
@@ -489,6 +492,104 @@ true
 {{- printf "%s://%s" (ternary "https" "http" (not (empty $tls))) $host -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{/*
+The backend's public address and proxy depth.
+
+  callman.backend.publicUrl  PUBLIC_API_BASE_URL: backend.publicApiBaseUrl, else
+                             the backend Ingress/Route host (https:// when the
+                             Ingress has tls; a Route here always has TLS), else ""
+  callman.backend.proxyHops  PUBLIC_API_PROXY_HOPS: backend.proxyHops, else 1 when
+                             an Ingress or a Route is in front of the API, else 0
+*/}}
+{{- define "callman.backend.publicUrl" -}}
+{{- if .Values.backend.publicApiBaseUrl -}}
+{{- .Values.backend.publicApiBaseUrl | trimSuffix "/" -}}
+{{- else if and .Values.backend.ingress.enabled .Values.backend.ingress.host -}}
+{{- printf "%s://%s" (ternary "https" "http" (not (empty .Values.backend.ingress.tls))) .Values.backend.ingress.host -}}
+{{- else if and .Values.backend.route.enabled .Values.backend.route.host -}}
+{{- printf "https://%s" .Values.backend.route.host -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "callman.backend.proxyHops" -}}
+{{- if ne (toString .Values.backend.proxyHops) "" -}}
+{{- .Values.backend.proxyHops | toString -}}
+{{- else if or .Values.backend.ingress.enabled .Values.backend.route.enabled .Values.publicApi.ingress.enabled .Values.publicApi.route.enabled -}}
+1
+{{- else -}}
+0
+{{- end -}}
+{{- end -}}
+
+{{/*
+Storage gateway exposure, the same way as the mock server's:
+storage.ingress.enabled / storage.route.enabled are "" (auto — same as the
+backend), true or false. With no host of its own the gateway's Ingress/Route
+takes the backend's host and claims only the /storage path.
+
+  callman.storage.ingressOn  "true" | ""
+  callman.storage.routeOn    "true" | ""
+  callman.storage.host       the host that Ingress/Route answers on ("" = generated)
+  callman.storage.publicUrl  CALLMAN_STORAGE_PUBLIC_URL: storage.publicUrl, else
+                             the storage Ingress/Route host, else "" (download
+                             links stay relative)
+*/}}
+{{- define "callman.storage.ingressOn" -}}
+{{- if .Values.storage.enabled -}}
+{{- $v := toString .Values.storage.ingress.enabled -}}
+{{- if eq $v "true" -}}
+true
+{{- else if and (eq $v "") .Values.backend.ingress.enabled -}}
+true
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "callman.storage.routeOn" -}}
+{{- if .Values.storage.enabled -}}
+{{- $v := toString .Values.storage.route.enabled -}}
+{{- if eq $v "true" -}}
+true
+{{- else if and (eq $v "") .Values.backend.route.enabled (or .Values.storage.route.host .Values.backend.route.host) -}}
+{{/* Auto mode needs a known host: OpenShift generates a DIFFERENT host per
+     Route, so without one the /storage path cannot join the backend's host. */}}
+true
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "callman.storage.host" -}}
+{{- if include "callman.storage.ingressOn" . -}}
+{{- .Values.storage.ingress.host | default .Values.backend.ingress.host -}}
+{{- else if include "callman.storage.routeOn" . -}}
+{{- .Values.storage.route.host | default .Values.backend.route.host -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The TLS list of the storage Ingress: its own, else the backend's when it
+     shares the backend's host. */}}
+{{- define "callman.storage.ingressTls" -}}
+{{- if .Values.storage.ingress.tls -}}
+{{- toYaml .Values.storage.ingress.tls -}}
+{{- else if and (not .Values.storage.ingress.host) .Values.backend.ingress.tls -}}
+{{- toYaml .Values.backend.ingress.tls -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "callman.storage.publicUrl" -}}
+{{- if .Values.storage.publicUrl -}}
+{{- .Values.storage.publicUrl | trimSuffix "/" -}}
+{{- else if include "callman.storage.host" . -}}
+{{- $tls := true -}}
+{{- if include "callman.storage.ingressOn" . -}}
+{{- $tls = include "callman.storage.ingressTls" . -}}
+{{- end -}}
+{{- printf "%s://%s" (ternary "https" "http" (not (empty $tls))) (include "callman.storage.host" .) -}}
+{{- end -}}
+{{/* No fallback to the backend's address: the API never serves /storage, so
+     a link there only works through the gateway's own Ingress/Route. */}}
 {{- end -}}
 
 {{/*

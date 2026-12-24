@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "callman.labels" (dict "root" $ "component" "backend") | nindent 4 }}
   annotations:
-    {{- include "callman.ingressTransferAnnotations" (dict "annotations" .Values.backend.ingress.annotations "mode" "download") | nindent 4 }}
+    {{- include "callman.ingressTransferAnnotations" (dict "annotations" .Values.backend.ingress.annotations "mode" "api") | nindent 4 }}
 spec:
   {{- with .Values.backend.ingress.className }}
   ingressClassName: {{ . }}

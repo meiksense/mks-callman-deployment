@@ -1,8 +1,8 @@
 # callman
 
-Helm chart for the Callman on-prem platform: backend API, scenario worker,
-migrations Job, admin panel, optional UI-test runner, optional bundled
-MongoDB/Redis. One chart for vanilla Kubernetes (Ingress) and OpenShift
+Helm chart for the Callman on-prem platform: backend API, scenario and AI
+workers, migrations Job, admin panel, UI-test runner, mock server, storage
+gateway and the bundled MongoDB/Redis (or your own). One chart for vanilla Kubernetes (Ingress) and OpenShift
 (Route, restricted-v2 SCC).
 
 ```bash

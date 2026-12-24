@@ -15,6 +15,4 @@ procedure: [`docs/HELM-INSTALL.md`](../../docs/HELM-INSTALL.md).
 
 The chart, the backend family, the UI runner and the admin panel share one
 version: chart 1.1.0 is on-prem 1.1.0, and its images and the chart come from
-`registry.meiksense.com`. Coming from on-prem 1.0.x (charts 0.2.0–0.7.0)? That
-is a new installation, not a `helm upgrade` — see
-[`docs/HELM-INSTALL.md`](../../docs/HELM-INSTALL.md#coming-from-on-prem-10x).
+`registry.meiksense.com`.

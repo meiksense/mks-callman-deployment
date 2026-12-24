@@ -423,8 +423,7 @@ exposure unless forced: mock.ingress.enabled / mock.route.enabled are
 "" (auto — same as the backend), true or false.
 
 With no host of its own the mock Ingress/Route takes the backend's host and
-claims only the /mock path, so `helm upgrade` moves mock traffic to the mock
-pods with no DNS change and the published mock URLs stay the same. Give it a
+claims only the /mock path, so mocks need no DNS name of their own. Give it a
 host to serve mocks from a domain of their own.
 
   callman.mock.ingressOn  "true" | ""

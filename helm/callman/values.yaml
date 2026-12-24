@@ -501,11 +501,10 @@ mock:                               # the public /mock/* surface (mock-server.js
   #
   # Exposure follows the backend unless forced (see ingress/route below): with
   # no host of its own the mock Ingress/Route joins the backend's host on the
-  # /mock path, so `helm upgrade` moves mock traffic to these pods without a
-  # DNS change and published mock URLs stay the same. Once that happens the
-  # API stops executing mocks (MOCK_SERVE_ON_API=false: it redirects stray
-  # /mock requests here). With neither an Ingress nor a Route the API keeps
-  # serving mocks as before.
+  # /mock path, so mocks need no DNS name of their own. The API then stops
+  # executing mocks (MOCK_SERVE_ON_API=false: it redirects stray /mock
+  # requests here). With neither an Ingress nor a Route the API serves mocks
+  # itself.
   enabled: true
   replicaCount: 1                   # ignored while hpa.enabled
   port: 8082                        # ≈ CALLMAN_MOCK_PORT
@@ -650,7 +649,7 @@ retention:
 migrate:
   backup:
     enabled: true                   # false ≈ SKIP_MIGRATION_BACKUP=1
-    keepCount: 0                    # newest pre-migration dumps kept (0 = all, as before; 10 recommended)
+    keepCount: 0                    # newest pre-migration dumps kept (0 = all; 10 recommended)
     keepDays: 0                     # none older than this (0 = no age limit; 30 recommended)
   backoffLimit: 10
   ttlSecondsAfterFinished: 86400

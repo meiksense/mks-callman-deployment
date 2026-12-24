@@ -19,8 +19,7 @@ data:
   UITEST_HEALTH_PORT: {{ .Values.uiRunner.healthPort | quote }}
   METRICS_ENABLED: {{ .Values.backend.metricsEnabled | quote }}
   {{- if hasKey .Values.backend "realtimeEnabled" }}
-  # Live updates (docs/REALTIME.md). Absent (e.g. `helm upgrade --reuse-values`
-  # from an older chart) leaves the backend default, which is on.
+  # Live updates (docs/REALTIME.md). Absent, the backend default applies (on).
   REALTIME_ENABLED: {{ .Values.backend.realtimeEnabled | quote }}
   {{- end }}
   LOG_LEVEL: {{ .Values.backend.logLevel | default "info" | quote }}
@@ -91,8 +90,7 @@ data:
   {{- end }}
   # "false" once an Ingress/Route sends /mock/* to the mock pods: the API then
   # answers stray /mock requests with a 307 to the mock server and never runs a
-  # mock itself. "true" (no route to the mock pods) keeps mocks working on the
-  # API as before.
+  # mock itself. "true" (no route to the mock pods): the API serves mocks itself.
   MOCK_SERVE_ON_API: {{ ternary "false" "true" (eq (include "callman.mock.routed" .) "true") | quote }}
   # Mock engine v2 limits (mock.limits). Rendered for every pod, mock.enabled or
   # not: the API validates definitions/imports against them and serves /mock/*

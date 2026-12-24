@@ -47,7 +47,7 @@ Components:
    change the password immediately.
 
 4. License: the platform runs READ-ONLY until a license certificate is pasted
-   in the admin panel (On-Prem -> License).
+   in the admin panel (System -> License).
 
 5. Verify the installation:
 

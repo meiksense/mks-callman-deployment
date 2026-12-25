@@ -60,7 +60,7 @@ of its own for test targets — restrict them at your firewall.
 Oracle **12.1 and newer** need nothing. **Oracle 11g (11.2)** needs the Oracle **Instant
 Client** where the connection is opened; Oracle 10g and older are not supported.
 
-- **Servers.** Install it once in the admin panel under **On-Prem → Database drivers**:
+- **Servers.** Install it once in the admin panel under **Desktop app → Database drivers**:
   **Download from Oracle** (the server needs internet access) or upload the *Instant
   Client Basic Light* zip (Linux x86-64 or ARM64, version 19), then **Apply now**. The
   backend, workers and UI-test runner restart one by one (running jobs finish first) and

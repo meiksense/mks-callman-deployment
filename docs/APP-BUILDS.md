@@ -7,7 +7,7 @@ to QA without anyone passing files around:
 1. The last step of the pipeline runs one line —
    `callme build publish app-debug.apk`.
 2. The file goes into **your** storage (the provider you connected under
-   **Storage** in the admin panel — see [STORAGE.md](STORAGE.md)). Nothing
+   **System → Storage** in the admin panel — see [STORAGE.md](STORAGE.md)). Nothing
    leaves your network.
 3. In the Callman desktop app, testers open **Builds**, pick a build and press
    **Install on emulator** / **Install on simulator**. The desktop downloads it,
@@ -25,15 +25,17 @@ who published it.
 
 ## Requirements
 
-- The **storage gateway is enabled** and an **active provider** is connected —
+- The **storage gateway runs** (on by default: the Compose `storage` profile,
+  Helm `storage.enabled`) and an **active provider** is connected —
   follow [STORAGE.md](STORAGE.md) first. App builds are stored there and
   nowhere else. On a deployment without it, `/api/app-builds` answers `404`.
-- `CALLMAN_STORAGE_PUBLIC_URL` is set (STORAGE.md, step 2b). It is the base of
-  every build's download link.
+- `CALLMAN_STORAGE_PUBLIC_URL` is set (STORAGE.md, step 2b; Helm derives
+  `storage.publicUrl` from the backend's host). It is the base of every
+  build's download link.
 - Your reverse proxy routes `/storage/` to the gateway **with the large-body
   settings** from STORAGE.md — builds are 50–300 MB.
-- **callme-cli 1.8.0 or newer** on the CI runner (`npm i -g callme-cli`; the
-  current version is 1.11.0).
+- **callme-cli** on the CI runner (`npm i -g callme-cli`; this release names
+  2.0.1).
 - The desktop app on testers' machines; the **Builds** page appears only on
   on-prem deployments. Installing on an emulator/simulator needs the Android
   SDK (Android) or Xcode (iOS, macOS only) on that machine.
@@ -45,7 +47,7 @@ No new `.env` settings are needed.
 Only an **on-prem admin** creates the tokens pipelines use. Workspace CI tokens
 and personal tokens do **not** work for builds.
 
-1. Admin panel → **Build tokens** → **New token**.
+1. Admin panel → **Mobile builds** → **Tokens** → **New token**.
 2. Give it a name (e.g. `android-ci`) and pick the **groups** its builds may go
    to. Tick **Everyone (no group)** if builds should be visible to all on-prem
    users. A group-restricted admin can pick only their own groups.
@@ -192,7 +194,7 @@ on Kubernetes `nginx.ingress.kubernetes.io/proxy-body-size`).
 | `401 AUTH_TOKEN_INVALID` | The build token was revoked, expired, or mistyped. |
 | A tester doesn't see a build | They are not a member of the build's group (or an approver of its parent group). Add them to the group in the admin panel; it can take up to a minute to show. |
 | `404` from `/api/app-builds`, or the CLI says "App builds are available only on Callman on-prem" | The backend is not running as on-prem, or it is a version without app builds. Check `CALLMAN_EDITION=onprem` and `CALLMAN_VERSION`. |
-| `No storage provider is active…` | The storage gateway is on but no provider is set as active. Admin panel → **Storage**. |
+| `No storage provider is active…` | The storage gateway is on but no provider is set as active. Admin panel → **System → Storage**. |
 | `413` / upload fails at exactly 1 MB | Your reverse proxy's body limit, or the file is bigger than `STORAGE_MAX_UPLOAD_BYTES`. |
 | `409 APP_BUILD_FILE_NOT_READY` | The upload did not finish before the build was published. Re-run the job — uploads restart from the beginning. |
 | `422 STORAGE_CHECKSUM_MISMATCH` ("bytes do not match the declared sha256") | The file changed or was corrupted in transit. Nothing was stored; the CLI retries once by itself. |

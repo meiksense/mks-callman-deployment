@@ -6,21 +6,22 @@ a mobile build artifact is 50–300 MB, a screen recording can be larger — and
 putting those in MongoDB is the wrong place for both of us.
 
 So Callman keeps them in **storage you own**. You connect your existing S3,
-MinIO or IBM FileNet in the admin panel under **Storage**, and an optional
+MinIO or IBM FileNet in the admin panel under **System → Storage**, and a
 service — the **storage gateway** — streams files to it. Callman never holds a
 copy: the bytes go straight to your provider, inside your own backup and
 retention policy.
 
-The gateway is **opt-in**. Until you enable it, nothing about your deployment
-changes; features that need large files simply report that storage is not
-configured.
+The gateway runs by default: on Docker Compose through the `storage` profile
+that `.env.example` turns on, in the Helm chart through `storage.enabled`
+(`false` leaves it out). Without it, or without a connected provider, features
+that need large files report that storage is not configured.
 
-> **Desktop installers live here too.** Since desktop auto-update arrived, the
-> installers your administrator uploads are kept in this same storage and served
-> from it to every desktop in the deployment — see
-> [`DESKTOP-APP.md`](./DESKTOP-APP.md). They are the largest and most
-> frequently-read thing Callman will store, and they are the reason the sizing
-> and provider-choice notes below matter more than they used to.
+> **Desktop installers live here too.** The installers your administrator
+> publishes are kept in this same storage and served from it to every desktop
+> in the deployment — see [`DESKTOP-APP.md`](./DESKTOP-APP.md). They are the
+> largest and most frequently-read thing Callman will store, and they are the
+> reason the sizing and provider-choice notes below matter. Connect storage
+> before you publish the first desktop version.
 
 > **Mobile app builds live here too.** Android/iOS builds that your CI publishes
 > with `callme build publish` are stored in this same storage, and testers
@@ -42,17 +43,19 @@ configured.
 - **No new image to pull.** The gateway runs from the same image as the backend.
 - ~100 MB RAM. It streams, so a 300 MB upload does not cost 300 MB of memory.
 
-## Enable it (one-time)
+## Set it up on Docker Compose (one-time)
 
-All steps happen in your `mks-callman-deployment` folder.
+On Helm the gateway needs no steps here
+([HELM-INSTALL.md](HELM-INSTALL.md#storage-gateway)). On Compose, all steps
+happen in your `mks-callman-deployment` folder.
 
 ```bash
 # 1. The storage service is defined in docker-compose.yml already; nothing to fetch.
 
 # 2. Edit .env
-#    a) add "storage" to the profiles line, keeping what is already there:
-#         bundled databases:  COMPOSE_PROFILES=bundled-mongo,bundled-redis,storage
-#         your own databases: COMPOSE_PROFILES=storage
+#    a) keep "storage" on the profiles line (.env.example has it):
+#         bundled databases:  COMPOSE_PROFILES=bundled-mongo,bundled-redis,ui-runner,storage
+#         your own databases: COMPOSE_PROFILES=ui-runner,storage
 #    b) tell Callman the address your users reach the gateway on — this is what
 #       goes into every download link, and it is why your bucket's own URL and
 #       credentials never reach a client:
@@ -96,14 +99,14 @@ location /storage/ {
 }
 ```
 
-On Kubernetes the equivalent is
-`nginx.ingress.kubernetes.io/proxy-body-size: "0"` plus
-`proxy-read-timeout`/`proxy-send-timeout` annotations — see
-[HELM-INSTALL.md](HELM-INSTALL.md).
+On Kubernetes the chart does this for you: the storage Ingress (or Route) joins
+the backend's host on `/storage` with no body limit, no request buffering and
+long timeouts, and `storage.publicUrl` is derived from that host — see
+[HELM-INSTALL.md](HELM-INSTALL.md#storage-gateway).
 
 ## Connect your storage
 
-In the admin panel → **Storage** → **New provider**.
+In the admin panel → **System → Storage** → **Connect storage**.
 
 ### S3 or MinIO
 
@@ -183,12 +186,11 @@ version automates.
   (`DESKTOP_RELEASE_MAX_ARTIFACT_BYTES`, 2 GiB) because a signed macOS disk image
   is legitimately far bigger than anything else here.
 - **Sizing for desktop updates:** publishing a release means roughly
-  `seats × installer size` leaving this storage within the polling hour — 200
-  seats and a 200 MB build is about 40 GB. Windows updates are full downloads,
+  `desktops × installer size` leaving this storage within the polling hour. Windows updates are full downloads,
   not incremental. Prefer **MinIO or S3** for this: CMIS/FileNet cannot serve a
   byte range at all, so a download interrupted at 90% restarts from zero.
 - **The *Local volume* provider and desktop releases:** it works, but the files
-  are touched by more than the gateway now — the API process writes them (the
+  are touched by more than the gateway — the API process writes them (the
   panel uploads through it) and serves them (the desktops' update feed reads
   through it). So **every app container must see the same directory**. Compose
   does that for you: the volume is mounted into all of them. On Kubernetes the

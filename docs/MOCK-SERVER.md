@@ -23,7 +23,7 @@ reaches it in one of two ways:
 | | Proxy rule | `MOCK_PUBLIC_BASE_URL` | Mock URLs look like |
 |---|---|---|---|
 | **A. Mock domain** (recommended) | `callman-mock.corp.internal` → `:8082` | `https://callman-mock.corp.internal` | `https://callman-mock.corp.internal/mock/orders-api/...` |
-| **B. Same host as the API** | `location /mock/` on the API host → `:8082` | leave unset (uses `PUBLIC_API_BASE_URL`) | `https://callman.corp.internal/mock/orders-api/...` (unchanged) |
+| **B. Same host as the API** | `location /mock/` on the API host → `:8082` | leave unset (uses `PUBLIC_API_BASE_URL`) | `https://callman.corp.internal/mock/orders-api/...` |
 
 Option A lets you give mocks their own firewall, WAF and TLS policy, and keeps
 anonymous mock callers off the API's hostname altogether.
@@ -36,7 +36,7 @@ rule is missing, the API answers `503 MOCK_SERVER_NOT_ROUTED` instead of
 looping.
 
 Until you do this, `MOCK_SERVE_ON_API` stays `true` (the default) and the API
-keeps serving mocks exactly as before. Nothing breaks during the upgrade.
+serves mocks itself, so mock URLs work before the proxy rule is in place.
 
 ### Docker Compose
 
@@ -73,21 +73,21 @@ Check it: `curl https://callman-mock.corp.internal/mock-server/version` should a
 
 ### Helm (Kubernetes / OpenShift)
 
-`mock.enabled` is **true** by default, so `helm upgrade` creates a `<release>-mock`
+`mock.enabled` is **true** by default, so `helm install` creates a `<release>-mock`
 Deployment and Service. Routing follows the backend:
 
 - If the backend has an Ingress (or an OpenShift Route **with a host**), the
   chart adds a mock Ingress/Route on the **same host, path `/mock`**. The router
   sends `/mock/*` to the mock pods and everything else to the API. Mock URLs do
-  not change, and `MOCK_SERVE_ON_API=false` is set for you. This is option B,
+  use the API's host, and `MOCK_SERVE_ON_API=false` is set for you. This is option B,
   with nothing for you to do.
 - For option A, set `mock.ingress.host` (or `mock.route.host` on OpenShift) to
   the mock domain. `MOCK_PUBLIC_BASE_URL` is derived from it, or set it
   explicitly with `mock.publicUrl`.
 - If the backend has neither an Ingress nor a named Route (you expose the
   Service yourself), the mock pods run but nothing routes to them, so the API
-  keeps serving mocks. `helm status` (NOTES) says so. Give the mock server an
-  entrance and upgrade again.
+  serves mocks itself. `helm status` (NOTES) says so. Give the mock server an
+  entrance and run `helm upgrade`.
 
 The chart sets the proxy timeouts (120 s) and body limit (2 MB) on the mock
 Ingress/Route. Your own `mock.ingress.annotations` / `mock.route.annotations`

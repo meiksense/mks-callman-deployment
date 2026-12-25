@@ -36,10 +36,7 @@ one you have found, report it and we will work it out.
 ## Supported versions
 
 The current minor release and the one before it receive security fixes. These
-deployment files are for Callman on-prem **1.1.0** or later. Installations on
-on-prem 1.0.x move to 1.1.0 as a new installation:
-[docs/INSTALL.md](docs/INSTALL.md#coming-from-on-prem-10x) (Compose),
-[docs/HELM-INSTALL.md](docs/HELM-INSTALL.md#coming-from-on-prem-10x) (Helm).
+deployment files are for Callman on-prem 1.1.0 and later.
 
 ## What we publish with each release
 
@@ -47,7 +44,7 @@ on-prem 1.0.x move to 1.1.0 as a new installation:
 | --- | --- |
 | Signed images (cosign) — backend, UI runner, admin panel — linux/amd64 + linux/arm64, with an SBOM and build provenance attached | `registry.meiksense.com/callman/<image>:<version>` — private, a pull-only robot account per customer; the registry scans every image on push |
 | Signed Helm chart (cosign) | `oci://registry.meiksense.com/callman/charts/callman` — private, same robot account |
-| Backend stack: the deployment files (this repository at the tag `v<version>`) and a signed `release.json` (every image with its digest) | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page, `v<version>` |
+| Backend stack: the deployment files (this repository at the tag `v<version>`), the chart package `callman-<version>.tgz`, and `release.json` (every image with its digest) with its signature `release.json.sig` | the public [Releases](https://github.com/meiksense/mks-callman-deployment/releases) page, `v<version>` |
 | Desktop app, on its own versions: the installers, their update files and a signed `release.json` (every file with its sha256, and the oldest backend stack it works with) | the same page, `desktop-v<version>` |
 | The public key the images and the chart are signed with | [`cosign.pub`](cosign.pub) in this repository |
 | The public key `release.json` is signed with (Ed25519) | [`release-signing.pub`](release-signing.pub) in this repository; the admin panel's **Check for updates** carries the same key |
@@ -67,7 +64,9 @@ Log in to the registry first (`cosign login registry.meiksense.com`, or
 `docker login`). Compare the fingerprint of `cosign.pub` with the one we give
 you through a second channel before the first install — a signature only
 proves who holds the key. In an air-gapped network, verify while the bundle is
-built (`scripts/helm-airgap-bundle.sh` runs where the registry is reachable).
+built: `scripts/helm-airgap-bundle.sh` runs where the registry is reachable and
+checks the three Callman images and the chart against `cosign.pub` before it
+packs them.
 
 The files of a desktop release `desktop-v<version>`, before you carry them into
 your network (OpenSSL 3; `release.json` and `release.json.sig` from the release

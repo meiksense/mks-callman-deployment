@@ -2,16 +2,16 @@
 
 The Helm chart in [`helm/callman/`](../helm/callman/) is the second supported
 deployment option, equivalent to the docker-compose stack: backend API,
-scenario worker, migrations, admin panel, optional UI-test runner, and
-optional bundled MongoDB/Redis. LDAP needs nothing here — it is configured
+scenario and AI workers, migrations, admin panel, UI-test runner, mock server,
+storage gateway, and the bundled MongoDB/Redis (or your own). LDAP needs nothing here — it is configured
 inside the admin panel (see [AUTH_SETUP.md](AUTH_SETUP.md)).
 
 Works on vanilla Kubernetes (Ingress) and OpenShift (Route, restricted-v2
 SCC) from the same chart.
 
 This guide describes Callman on-prem 1.1.0 — Helm chart 1.1.0, backend, admin
-panel and UI-test runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`)
-0.21.0. The desktop app is released on its own versions; see
+panel and UI-test runner 1.1.0, CLI (`callme-cli`) 2.0.1, MCP (`callman-mcp`)
+1.0.1. The desktop app is released on its own versions; see
 [DESKTOP-APP.md](DESKTOP-APP.md).
 
 ---
@@ -22,8 +22,11 @@ panel and UI-test runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`)
 - A default StorageClass (bundled Mongo 20Gi, Redis 5Gi, backups 10Gi).
 - Access to `registry.meiksense.com` (private images and chart) with the user
   name and token we gave you — or the airgap bundle, section 7.
-- Resource floor: 2 vCPU / 4 GB for the core tier; +2 GB memory per UI-runner
-  replica.
+- Access to Docker Hub for the bundled `mongo:7` and `redis:7-alpine` images,
+  unless `global.imageRegistry` points at a mirror that holds them (section 7)
+  or you use your own MongoDB and Redis.
+- Resource floor: 2 vCPU / 4 GB for the core tier; the UI-test runner (on by
+  default) requests 1 GB more per replica, with a 4 GB limit.
 - Hostnames and TLS certificates for Callman and the admin panel, plus one for
   the mock server if it gets a domain of its own: which ones and how to name
   them, [NETWORK.md](NETWORK.md#hostnames).
@@ -46,6 +49,11 @@ The chart never generates secrets. Create one Secret whose keys are the exact
 env names (recommended — works with Vault/SealedSecrets pipelines):
 
 ```bash
+# The database passwords go into shell variables first, so the same value
+# lands in the password and in the URIs without being printed.
+MONGO_PW=$(openssl rand -hex 24)
+REDIS_PW=$(openssl rand -hex 24)
+FULLNAME=callman                 # <fullname>, see below
 kubectl -n callman create secret generic callman-secrets \
   --from-literal=JWT_SECRET=$(openssl rand -hex 32) \
   --from-literal=JWT_REFRESH_SECRET=$(openssl rand -hex 32) \
@@ -55,11 +63,12 @@ kubectl -n callman create secret generic callman-secrets \
   --from-literal=ADMIN_JWT_REFRESH_SECRET=$(openssl rand -hex 32) \
   --from-literal=ADMIN_BOOTSTRAP_EMAIL=admin@example.com \
   --from-literal=ADMIN_BOOTSTRAP_PASSWORD='<strong password>' \
-  --from-literal=MONGO_ROOT_PASSWORD=$(openssl rand -hex 16) \
-  --from-literal=REDIS_PASSWORD=$(openssl rand -hex 16) \
-  --from-literal=MONGODB_URI='mongodb://callman:<MONGO_ROOT_PASSWORD>@<fullname>-mongo:27017/callman?authSource=admin' \
-  --from-literal=REDIS_URL='redis://:<REDIS_PASSWORD>@<fullname>-redis:6379' \
-  --from-literal=CALLMAN_MONGODB_URI='<same as MONGODB_URI>'
+  --from-literal=MONGO_ROOT_PASSWORD="$MONGO_PW" \
+  --from-literal=REDIS_PASSWORD="$REDIS_PW" \
+  --from-literal=MONGODB_URI="mongodb://callman:${MONGO_PW}@${FULLNAME}-mongo:27017/callman?authSource=admin" \
+  --from-literal=REDIS_URL="redis://:${REDIS_PW}@${FULLNAME}-redis:6379" \
+  --from-literal=CALLMAN_MONGODB_URI="mongodb://callman:${MONGO_PW}@${FULLNAME}-mongo:27017/callman?authSource=admin"
+unset MONGO_PW REDIS_PW
 ```
 
 `<fullname>` is the prefix of every resource the chart creates: the release name
@@ -90,28 +99,43 @@ secrets:
 
 mongo:  { enabled: true }      # or false + externalMongo.uri
 redis:  { enabled: true }      # or false + externalRedis.url
-uiRunner: { enabled: false }   # opt-in, like the compose ui-runner profile
+# The UI-test runner, the mock server and the storage gateway are on by
+# default; `uiRunner: { enabled: false }` (or storage, mock) leaves one out.
 
-# OpenShift:
+# Kubernetes: an Ingress for the API and one for the admin panel.
 backend:
-  route: { enabled: true, host: callman.apps.<cluster-domain> }
+  ingress:
+    enabled: true
+    className: nginx
+    host: callman.example.com
+    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+    tls: [{ hosts: [callman.example.com], secretName: callman-tls }]
+  # Optional: derived from the host above (https:// with tls). Set it only when
+  # users reach the API on another address, e.g. TLS ends at a load balancer.
+  # publicApiBaseUrl: https://callman.example.com
 admin:
-  route: { enabled: true, host: callman-admin.apps.<cluster-domain> }
+  ingress:
+    enabled: true
+    className: nginx
+    host: callman-admin.example.com
+    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+    tls: [{ hosts: [callman-admin.example.com], secretName: callman-admin-tls }]
 
-# vanilla Kubernetes instead:
+# OpenShift: Routes instead of the two Ingresses above.
 # backend:
-#   ingress:
-#     enabled: true
-#     className: nginx
-#     host: callman.example.com
-#     annotations: { cert-manager.io/cluster-issuer: letsencrypt }
-#     tls: [{ hosts: [callman.example.com], secretName: callman-tls }]
+#   route: { enabled: true, host: callman.apps.<cluster-domain> }
+# admin:
+#   route: { enabled: true, host: callman-admin.apps.<cluster-domain> }
 ```
 
+The mock server and the storage gateway need no values of their own: their
+Ingress (or Route) joins the backend's host on `/mock` and `/storage`.
+
 Neither Route nor Ingress is required — with both off, use
-`kubectl port-forward` (the chart prints the commands after install). With
-them on, the hosts for the backend, the admin panel and the mock server, and a
-complete Ingress example, are in [NETWORK.md](NETWORK.md#hostnames).
+`kubectl port-forward` (the chart prints the commands after install) and set
+`backend.publicApiBaseUrl` and `storage.publicUrl` to the addresses users
+reach. With them on, the hosts for the backend, the admin panel and the mock
+server, and a complete Ingress example, are in [NETWORK.md](NETWORK.md#hostnames).
 
 ### Public API on a host of its own (optional)
 
@@ -126,7 +150,7 @@ on OpenShift): `enabled: true`, `host`, and e.g.
 
 ```bash
 helm install callman oci://registry.meiksense.com/callman/charts/callman \
-  --version <chart version> -n callman -f my-values.yaml
+  --version 1.1.0 -n callman -f my-values.yaml
 ```
 
 What happens: a `callman-migrate-1` Job runs the schema migrations (with a
@@ -139,34 +163,52 @@ kubectl -n callman get pods           # everything Running/Completed
 helm test callman -n callman          # backend + admin /health/ready
 ```
 
-First login with the bootstrap credentials, change the password, and paste
-the license certificate (admin panel → On-Prem → License) — the platform is
-read-only until then.
+Then go through [After the install](#after-the-install): the platform is
+read-only until the license is in.
+
+With Argo CD or another GitOps tool, point it at the OCI chart
+`registry.meiksense.com/callman/charts/callman`, version `1.1.0`, or at this
+repository (path `helm/callman`, revision `v1.1.0`).
 
 ### Worth knowing before you install
 
-- **`backend.publicApiBaseUrl` — set it.** It is the address every desktop
-  fetches its updates from, and the one the admin panel's **Connect desktops**
-  card writes into the IT files and the connect link. Scheme and host, no
-  trailing slash, no `/api`. Unset, the backend guesses it per request; behind
-  a router that does not forward `X-Forwarded-Proto` that yields `http://`,
-  which the macOS updater refuses.
-- **Proxy limits are set for you.** The admin, backend and storage Ingresses
-  and Routes carry the body-limit and timeout annotations that installer
-  uploads need (an OpenShift router otherwise cuts a transfer off after 30
-  seconds); your own `*.route.annotations` / `*.ingress.annotations` still
-  win. `backend.httpRequestTimeoutMs` defaults to 30 minutes for the same
-  reason.
+- **`backend.publicApiBaseUrl`.** The address every desktop fetches its
+  updates from, the one AI tools sign in on (MCP), and the one the admin
+  panel's **Connect desktops** card writes into the IT files and the connect
+  link. Empty, the chart derives it from `backend.ingress.host` or
+  `backend.route.host` (`https://` when the Ingress has `tls`; a Route always
+  has TLS). Set it — scheme and host, no trailing slash, no `/api` — when TLS
+  ends in front of the Ingress: the derived `http://` address is refused by
+  the macOS updater and the MCP sign-in, and the install notes warn about it.
+- **Proxy limits are set for you.** The backend Ingress accepts request
+  bodies up to 16 MB (`nginx.ingress.kubernetes.io/proxy-body-size: 16m`:
+  imports, fixture files, MCP calls); the admin and storage Ingresses have no
+  body limit, for installer and build uploads. All of them, and the Routes,
+  carry long timeouts (an OpenShift router otherwise cuts a transfer off after
+  30 seconds); the mock Ingress allows 2 MB and 120 seconds. Your own
+  `*.route.annotations` / `*.ingress.annotations` win.
+  `backend.httpRequestTimeoutMs` defaults to 30 minutes for the same reason.
+- **Public API proxy hops.** With an Ingress or a Route in front of the API the
+  chart sets `PUBLIC_API_PROXY_HOPS` to 1, so the Public API IP allowlist reads
+  the caller's address from `X-Forwarded-For`. With one more proxy in front
+  (an L7 load balancer before the ingress controller), set `backend.proxyHops: 2`
+  ([PUBLIC_API.md](PUBLIC_API.md)).
 - **Mock server.** `<fullname>-mock` serves the public `/mock/*` surface, so
   mock traffic never shares the API's pods. With a backend Ingress, or an
   OpenShift Route with a host, the mock Ingress/Route joins that host on
   `/mock`; for a mock domain of its own set `mock.ingress.host` /
-  `mock.route.host`. Without either the mock pods run idle and the API keeps
-  serving mocks — the NOTES say so ([MOCK-SERVER.md](MOCK-SERVER.md)). The
-  nginx Ingress controller rejects bodies over 1 MB by default: to import mock
-  files up to the default 2 MB, add
-  `nginx.ingress.kubernetes.io/proxy-body-size: "4m"` to
-  `backend.ingress.annotations` (OpenShift Routes have no body limit).
+  `mock.route.host`. Without either the mock pods run idle and the API serves
+  mocks itself — the NOTES say so ([MOCK-SERVER.md](MOCK-SERVER.md)).
+- **UI-test runner.** `<fullname>-ui-runner` runs web UI tests on the server
+  (schedules, CI, **Run on server**). On by default; with
+  `uiRunner.enabled: false` UI tests run only on testers' desktops
+  ([UI-RUNNER.md](UI-RUNNER.md)).
+- **Storage gateway.** `<fullname>-storage` serves large files: mobile builds,
+  recordings, desktop installers. On by default; it starts without a provider
+  and serves files once one is connected under **System → Storage** in the admin panel.
+  Its Ingress/Route joins the backend's host on `/storage`, and
+  `storage.publicUrl` is derived from that host (see
+  [Storage gateway](#storage-gateway)).
 - **AI worker.** `<fullname>-ai-worker` runs AI assistant tests
   ([AI-ASSISTANT-TESTS.md](AI-ASSISTANT-TESTS.md)), which can take hours, away
   from the regular workers. One replica by default (100m CPU / 256 Mi
@@ -208,21 +250,43 @@ read-only until then.
   exit one by one and Kubernetes starts them again, so their restart count goes
   up by one — expected, not a crash loop. No PVC is needed; on OpenShift the
   client directory is writable by the assigned UID.
-- **Local storage volume.** With `storage.localVolume.enabled`, set its
-  `accessModes` to `ReadWriteMany`: the backend writes and serves desktop
-  installers from it as well as the storage gateway. With the default
-  `ReadWriteOnce` both pods mount it only on the same node, and an installer
-  uploaded through one is invisible to the other. S3 or MinIO connected in
-  the admin panel needs no volume ([STORAGE.md](STORAGE.md)).
+- **Local storage volume.** `storage.localVolume.enabled` asks for a
+  `ReadWriteMany` volume (`storage.localVolume.accessModes`, the default): the
+  backend writes and serves desktop installers from it as well as the storage
+  gateway, so both mount it. The chart refuses the volume without
+  `ReadWriteMany`. Without a StorageClass that offers it, connect S3 or MinIO in
+  the admin panel instead; they need no volume ([STORAGE.md](STORAGE.md)).
 - **`AUTH_REQUIRE_SESSION_PROOF` (optional, off).** With it on in
   `backend.extraEnv`, a resumed session must be proven with its refresh token,
   not only the device id. Every 1.1.0 desktop supports it.
+
+### After the install
+
+In this order:
+
+1. **License.** Open the admin panel, sign in with the bootstrap credentials,
+   change the password, and paste the license certificate under
+   **System → License**. Callman is read-only until then.
+2. **Storage.** Under **System → Storage**, connect S3 or MinIO — or use the
+   *Local volume* provider on a `ReadWriteMany` volume (above). Desktop
+   installers are kept there, so no desktop version can be published before
+   it ([STORAGE.md](STORAGE.md)).
+3. **A desktop version.** **Desktop app → Get a new version**: **Check for
+   updates** (or **Upload a build** on a server without internet), then
+   **Publish** ([DESKTOP-APP.md](DESKTOP-APP.md)).
+4. **The computers.** **Desktop app → Install and connect**: the installers'
+   download links, and the **Connect desktops** card, which points every
+   computer at this server (IT files, or a link to send people).
+5. **Sign-in.** **System → Authentication**: LDAP / Active Directory, single
+   sign-on, self-registration ([AUTH_SETUP.md](AUTH_SETUP.md)).
+6. **Proxy hops.** With more than one proxy in front of the API, set
+   `backend.proxyHops` to their number (above).
 
 ## 5. Upgrade / rollback
 
 ```bash
 helm upgrade callman oci://registry.meiksense.com/callman/charts/callman \
-  --version <newer chart> -n callman -f my-values.yaml
+  --version <new chart version> -n callman -f my-values.yaml
 ```
 
 - Each revision runs a fresh migrate Job (idempotent, redlock-serialized).
@@ -302,28 +366,6 @@ kubectl -n $NS get deploy -l app.kubernetes.io/instance=$REL
 The `backups` PVC carries `helm.sh/resource-policy: keep` — it survives even
 `helm uninstall`.
 
-### Coming from on-prem 1.0.x
-
-On-prem 1.1.0 is a **new installation, not an upgrade** of 1.0.x (charts
-0.2.0–0.7.0). The images and the chart (`registry.meiksense.com`), this
-repository and the desktop app are new, and every part of the stack carries
-one version.
-
-1. Ask us for a user name and token for `registry.meiksense.com`; the old
-   registry token does not work there.
-2. Back up the old release — its MongoDB (the `<fullname>-backups` PVC holds
-   the automatic dumps; take a fresh one too, [BACKUP.md](BACKUP.md)) and its
-   Secret — and keep the backup until you no longer need it.
-3. Remove the old release (`helm uninstall`) or leave it in its namespace, and
-   install 1.1.0 from section 1 into a namespace of its own, with the new pull
-   secret and a values file written for this chart.
-4. If Argo CD or another GitOps tool deploys Callman, point it at this
-   repository (`https://github.com/meiksense/mks-callman-deployment`, path
-   `helm/callman`, revision `v1.1.0`) or at the OCI chart
-   `registry.meiksense.com/callman/charts/callman`, version `1.1.0`.
-5. Users uninstall the old desktop app and install the new one
-   ([DESKTOP-APP.md](DESKTOP-APP.md#5-the-first-install)).
-
 ## 6. Scaling
 
 | compose | helm |
@@ -349,8 +391,7 @@ Memory knobs: every Node container gets a V8 heap cap from
 memory limit — and a per-replica Mongo pool from `*.mongoPool`. The worker
 runs at `worker.concurrency: 20` by default; raise it together with
 `worker.heapMb` and the memory limit. `worker.shutdownTimeoutMs` (120 s) and
-`uiRunner.drainTimeoutMs` (120 s; current images accept up to 900000, very old
-ones refuse more than 120000) are the
+`uiRunner.drainTimeoutMs` (120 s, up to 900000) are the
 rollout drain budgets — the pods' `terminationGracePeriodSeconds` derive from
 them. The backend pods read the same shared `SHUTDOWN_TIMEOUT_MS` as the worker,
 so their grace period is at least `worker.shutdownTimeoutMs` + 15 s;
@@ -369,53 +410,62 @@ your data, or set them to `null` to drop them.
 ### Storage gateway
 
 The gateway is stateless, so `storage.replicaCount` scales without any shared
-volume — the one exception being the *Local volume* provider, where every replica
-must mount the same PVC and `storage.localVolume.accessModes` must therefore
-include `ReadWriteMany` (the chart refuses the unsafe pairing).
+volume — the one exception being the *Local volume* provider, where every
+replica and the backend mount the same PVC, so
+`storage.localVolume.accessModes` must include `ReadWriteMany` (the chart
+refuses anything else).
 
-Exposing it needs one deliberate step, because the defaults of every ingress
-controller are wrong for large files. With the nginx controller:
+It is on by default and needs no exposure values. With no
+`storage.ingress.host` of its own, its Ingress joins the backend's host on
+`/storage`: `storage.ingress.enabled: ""` follows `backend.ingress.enabled`,
+and the class, host and TLS default to the backend's. On OpenShift
+`storage.route` follows `backend.route` the same way (the chart rejects an
+Ingress and a Route at once). `storage.publicUrl` is derived from that host —
+`https://` when the Ingress has TLS, or for a Route. The chart sets the
+annotations large files need (nginx: no body limit, no request buffering,
+30-minute timeouts; OpenShift: `haproxy.router.openshift.io/timeout: 1h`);
+your own `storage.ingress.annotations` / `storage.route.annotations` win.
+
+A host of its own:
 
 ```yaml
 storage:
-  enabled: true
-  publicUrl: https://callman.corp.internal     # what clients see; required
   ingress:
-    enabled: true
-    className: nginx
-    host: callman.corp.internal                # may be the backend's host
-    annotations:
-      # The controller's default body limit is 1 MB — a build artifact would be
-      # rejected with 413 before it reached Callman.
-      nginx.ingress.kubernetes.io/proxy-body-size: "0"
-      nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
-      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    host: files.callman.example.com
+    tls: [{ hosts: [files.callman.example.com], secretName: callman-files-tls }]
 ```
 
-On OpenShift use `storage.route` instead (the chart rejects both at once) and
-raise the router timeout with
-`haproxy.router.openshift.io/timeout: 1h` in `storage.route.annotations`.
+Set `storage.publicUrl` only when clients reach the gateway on another address
+(TLS ends at a load balancer, say). With no address at all the download links
+are relative, desktops and CI cannot use them, and the install notes say so.
+`storage.enabled: false` leaves the gateway out.
 
 Where the files actually go is **not** chart configuration: connect your S3 /
-MinIO / FileNet in the admin panel under **Storage**. See
+MinIO / FileNet in the admin panel under **System → Storage**. See
 [STORAGE.md](STORAGE.md).
 
 ## 7. Airgap installation
 
-On an internet host (logged in to registry.meiksense.com):
+On an internet host with docker, helm and cosign, logged in to
+registry.meiksense.com (`docker login` and `helm registry login`), in a checkout
+of the release tag:
 
 ```bash
 scripts/helm-airgap-bundle.sh --platform linux/amd64
 # -> dist/callman-helm-airgap-<version>.tar.gz
 ```
 
-Inside the customer network:
+The script checks the three Callman images and the chart against
+`cosign.pub` before it packs them, and pulls the signed chart from
+`oci://registry.meiksense.com/callman/charts/callman`.
+
+Inside your network:
 
 ```bash
+mkdir -p bundle
 tar -xzf callman-helm-airgap-<version>.tar.gz -C bundle && cd bundle
 ./helm-airgap-load.sh registry.corp.internal     # verifies checksums, loads, retags, pushes
-helm install callman ./callman-<chartver>.tgz -n callman --create-namespace \
+helm install callman ./callman-<version>.tgz -n callman --create-namespace \
   --set global.imageRegistry=registry.corp.internal -f my-values.yaml
 ```
 
@@ -461,8 +511,8 @@ exactly as documented in [EXTERNAL-DATABASES.md](EXTERNAL-DATABASES.md).
 | `CALLMAN_PORT` | `backend.port` |
 | `COMPOSE_PROFILES=bundled-mongo` | `mongo.enabled: true` |
 | `COMPOSE_PROFILES=bundled-redis` | `redis.enabled: true` |
-| `COMPOSE_PROFILES=ui-runner` | `uiRunner.enabled: true` |
-| `COMPOSE_PROFILES=storage` | `storage.enabled: true` (+ `storage.publicUrl`, required) |
+| `COMPOSE_PROFILES=ui-runner` | `uiRunner.enabled: true` (the default) |
+| `COMPOSE_PROFILES=storage` | `storage.enabled: true` (the default) |
 | `MONGO_ROOT_USERNAME` | `mongo.auth.rootUsername` |
 | `MONGO_ROOT_PASSWORD` | Secret key `MONGO_ROOT_PASSWORD` |
 | `REDIS_PASSWORD` | Secret key `REDIS_PASSWORD` |
@@ -490,13 +540,14 @@ exactly as documented in [EXTERNAL-DATABASES.md](EXTERNAL-DATABASES.md).
 | `UITEST_BROWSER_CHANNEL` | fixed `bundled` on the ui-runner |
 | `CALLMAN_STORAGE_PORT` | `storage.port` |
 | `CALLMAN_STORAGE_HEALTH_PORT` | `storage.healthPort` |
-| `CALLMAN_STORAGE_PUBLIC_URL` | `storage.publicUrl` (required when `storage.enabled`) |
+| `CALLMAN_STORAGE_PUBLIC_URL` | `storage.publicUrl`; derived from the storage Ingress/Route host when empty |
 | `STORAGE_MAX_UPLOAD_BYTES` | `storage.maxUploadBytes` |
 | `METRICS_ENABLED` | `backend.metricsEnabled` |
 | `REALTIME_ENABLED` | `backend.realtimeEnabled` |
 | `CLIENT_ORIGIN` | `backend.clientOrigin` |
-| `PUBLIC_API_BASE_URL` | `backend.publicApiBaseUrl` |
-| `MOCK_PUBLIC_BASE_URL` | `mock.publicUrl` (legacy `backend.mockPublicBaseUrl`); derived from the mock Ingress/Route host when unset |
+| `PUBLIC_API_BASE_URL` | `backend.publicApiBaseUrl`; derived from the backend Ingress/Route host when empty |
+| `PUBLIC_API_PROXY_HOPS` | `backend.proxyHops`; `1` when the backend has an Ingress or a Route, else `0` |
+| `MOCK_PUBLIC_BASE_URL` | `mock.publicUrl` (`backend.mockPublicBaseUrl` means the same; `mock.publicUrl` wins); derived from the mock Ingress/Route host when unset |
 | `MOCK_SERVE_ON_API` | derived: `false` when an Ingress/Route sends `/mock/*` to the mock pods |
 | `CALLMAN_MOCK_PORT` / `CALLMAN_MOCK_HEALTH_PORT` | `mock.port` / `mock.healthPort` |
 | `MOCK_IP_RATE_LIMIT_PER_SECOND` | `mock.ipRateLimitPerSecond` |
@@ -506,7 +557,7 @@ exactly as documented in [EXTERNAL-DATABASES.md](EXTERNAL-DATABASES.md).
 | `MOCK_MAX_SESSIONS_PER_MOCK` / `MOCK_SESSION_IDLE_TTL_MINUTES` | `mock.limits.maxSessionsPerMock` / `mock.limits.sessionIdleTtlMinutes` |
 | `MOCK_MAX_DATA_OPS_PER_REQUEST` / `MOCK_DATA_QUERY_TIMEOUT_MS` | `mock.limits.maxDataOpsPerRequest` / `mock.limits.dataQueryTimeoutMs` |
 | `MOCK_MAX_IMPORT_BYTES` | `mock.limits.maxImportBytes` |
-| `SCENARIO_REPORT_RETENTION_DAYS` / `UITEST_REPORT_RETENTION_DAYS` / `UITEST_RESULT_RETENTION_DAYS` / `NOTIFICATION_RETENTION_DAYS` / `WORKSPACE_EVENT_RETENTION_DAYS` | `retention.scenarioReportDays` / `retention.uiTestReportDays` / `retention.uiTestResultDays` / `retention.notificationDays` / `retention.workspaceEventDays` (shared env, so the migrate Job applies them; `null` = backend default). Before these values a window set in `backend.extraEnv` never reached the migrate Job, which is what applies it. All windows: [ENVIRONMENT.md § Data retention](ENVIRONMENT.md#data-retention--every-window-in-one-table) |
+| `SCENARIO_REPORT_RETENTION_DAYS` / `UITEST_REPORT_RETENTION_DAYS` / `UITEST_RESULT_RETENTION_DAYS` / `NOTIFICATION_RETENTION_DAYS` / `WORKSPACE_EVENT_RETENTION_DAYS` | `retention.scenarioReportDays` / `retention.uiTestReportDays` / `retention.uiTestResultDays` / `retention.notificationDays` / `retention.workspaceEventDays` (shared env, so the migrate Job applies them; `null` = backend default). A window set only in `backend.extraEnv` does not reach the migrate Job, which is what applies it. All windows: [ENVIRONMENT.md § Data retention](ENVIRONMENT.md#data-retention--every-window-in-one-table) |
 | `SKIP_MIGRATION_BACKUP` | `migrate.backup.enabled: false` |
 | `MONGODB_BACKUP_DIR` | fixed `/backups` on the backups PVC |
 | any other [ENVIRONMENT.md](ENVIRONMENT.md) var | `backend.extraEnv` / `worker.extraEnv` / `aiWorker.extraEnv` / `uiRunner.extraEnv` / `storage.extraEnv` / `mock.extraEnv` / `admin.extraEnv` |

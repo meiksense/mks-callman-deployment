@@ -20,9 +20,9 @@ Both `/ops/*` and `/metrics` are open by default (the internal network is the
 trust boundary). To require a token, set `OPS_TOKEN` in `.env`: calls then
 need `Authorization: Bearer <OPS_TOKEN>` — in Prometheus,
 `authorization: { credentials: <OPS_TOKEN> }` on the scrape job. `/health/*`
-is never gated. Newer backends also list migrations under
-`mongo.migrations` in `/ops/snapshot` (`pending`, and `unknownApplied` when
-the database was migrated by a newer release than the one running).
+is never gated. `/ops/snapshot` also lists migrations under
+`mongo.migrations` (`pending`, and `unknownApplied` when the database was
+migrated by a later release than the one running).
 
 ---
 
@@ -98,7 +98,7 @@ Added by Callman:
 |---|---|---|---|
 | `nodejs_eventloop_utilization` | gauge | — | Share of time (0..1) the event loop was busy **since the previous scrape**. Sustained > 0.8 on a worker = raise `BULLMQ_WORKER_CONCURRENCY` no further; add replicas. |
 | `build_info` | gauge (=1) | `version`, `git_sha`, `edition`, `node_version` | Which build is running. |
-| `worker_instance_info` | gauge (=1) | `instance_id`, `version` | Legacy per-process identity gauge (kept for existing dashboards). |
+| `worker_instance_info` | gauge (=1) | `instance_id`, `version` | Per-process identity of a worker. |
 
 ### MongoDB driver (backend, worker, ui-runner, storage)
 
@@ -270,7 +270,7 @@ Install the **Infinity** datasource, point it at
 
 ---
 
-## 5. Health probes (unchanged)
+## 5. Health probes
 
 | Endpoint | Where | Checks | Used by |
 |---|---|---|---|
@@ -289,7 +289,7 @@ Kubernetes collect it. Relevant knobs:
 | Setting | Default | Effect |
 |---|---|---|
 | `LOG_LEVEL` | `info` | Minimum level emitted (`debug` / `info` / `warn` / `error`). |
-| `HTTP_LOG_SKIP_PATHS` | probes, `/metrics`, `/ops/*` | Requests on these paths are logged at `debug` — invisible at the default level. This is why health checks no longer flood the logs. |
+| `HTTP_LOG_SKIP_PATHS` | probes, `/metrics`, `/ops/*` | Requests on these paths are logged at `debug` — invisible at the default level, so health checks do not flood the logs. |
 | `HTTP_LOG_SLOW_MS` | `2000` | Any request at or above this is logged at `warn` as `HTTP request slow`, skip list or not. 5xx responses are always `warn`. |
 | Compose `x-logging` | `20m` × `5` files | json-file rotation per container (100 MB cap). |
 

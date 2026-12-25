@@ -27,7 +27,7 @@ Contents: [1. Create a token](#1-create-a-token) · [2. Scopes](#2-scopes) ·
 
 ## 1. Create a token
 
-Admin panel → **Integration → Public API → New token**. You need the
+Admin panel → **System → Public API → New token**. You need the
 `integration-tokens:manage` permission (roles **admin** and **super admin**).
 
 | Step | What you choose |
@@ -77,7 +77,7 @@ parts of the audit stream (403 `INT_ORG_TOKEN_REQUIRED`).
 
 | | |
 |---|---|
-| **IP allowlist** | IPv4 / IPv6 addresses or CIDR ranges (≤ 50). Checked against the caller's address: behind your ingress / reverse proxy, the `X-Forwarded-For` entry that proxy added (the rightmost; with two proxies set `PUBLIC_API_PROXY_HOPS=2`, [ENVIRONMENT.md](ENVIRONMENT.md)) — entries a caller writes into the header themselves are ignored. Outside → 403 `INT_IP_FORBIDDEN`. |
+| **IP allowlist** | IPv4 / IPv6 addresses or CIDR ranges (≤ 50). Checked against the caller's address. `PUBLIC_API_PROXY_HOPS` says how many proxies in front of the backend add to `X-Forwarded-For`: `0` (the backend's default) uses the address of the connection itself; `1`, behind one ingress or reverse proxy, the entry that proxy added (the rightmost); `2`, e.g. behind an L7 load balancer plus the ingress controller ([ENVIRONMENT.md](ENVIRONMENT.md#public-urls)). The Helm chart sets `1` whenever the backend has an Ingress or a Route (`backend.proxyHops` overrides it); on Compose behind a reverse proxy set it in `.env`. Entries a caller writes into the header themselves are ignored. Outside → 403 `INT_IP_FORBIDDEN`. |
 | **Rate limit** | Requests per minute per token, cluster-wide (Redis). Every answer carries `X-RateLimit-Limit` / `X-RateLimit-Remaining`; over the limit → 429 `INT_RATE_LIMITED` with `Retry-After` (seconds). |
 | **Expiry** | At most 365 days. An expired token answers 401 `INT_TOKEN_INVALID`. |
 | **Rotate** | **Rotate** on the token's page issues a new secret; the **old one keeps working for 24 hours** (status *grace*) while you replace it. |
@@ -277,7 +277,7 @@ curl -s "$CALLMAN/api/public/v1/usage/adoption?by=squad&format=csv" -H "Authoriz
 ```json
 { "installed": true, "status": "active", "health": "valid", "readOnly": false, "company": "Example Corp",
   "validFrom": "2026-08-16T00:00:00.000Z", "expiresAt": "2027-08-16T00:00:00.000Z", "daysLeft": 280, "graceDays": 14,
-  "seatsLicensed": 2000, "seatsUsed": 1412, "seatsFree": 588, "seatsUsedPct": 70.6, "overSeats": false }
+  "seatsLicensed": 1000, "seatsUsed": 700, "seatsFree": 300, "seatsUsedPct": 70.0, "overSeats": false }
 ```
 
 ### 7.6 Audit stream — `audit:read`
@@ -474,8 +474,9 @@ curl -s "$CALLMAN/api/public/v1/kpi/results?periodType=quarter&format=csv" -H "A
 
 The Public API is part of the backend: wherever `/api` reaches the backend (the
 backend ingress / route, path `/`), `/api/public/v1` works — nothing to switch on
-and no new environment variable, except `PUBLIC_API_PROXY_HOPS` when **two**
-proxies (e.g. an F5 in front of the ingress) add to `X-Forwarded-For` (§4).
+and no new environment variable. `PUBLIC_API_PROXY_HOPS` is `1` behind the
+chart's Ingress or Route; set `backend.proxyHops: 2` when an L7 load balancer in
+front of the ingress adds to `X-Forwarded-For` too (§4).
 (`PUBLIC_API_BASE_URL` in [ENVIRONMENT.md](ENVIRONMENT.md) is unrelated: it is the
 address the desktops use.)
 

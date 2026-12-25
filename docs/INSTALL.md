@@ -9,7 +9,7 @@ admin panel, and (unless you bring your own) a MongoDB and Redis — all running
 as containers on one server.
 
 This guide describes Callman on-prem 1.1.0 — backend, admin panel and UI-test
-runner 1.1.0, CLI (`callme-cli`) 1.17.0, MCP (`callman-mcp`) 0.21.0. The
+runner 1.1.0, CLI (`callme-cli`) 2.0.1, MCP (`callman-mcp`) 1.0.1. The
 desktop app is released on its own versions; see
 [DESKTOP-APP.md](DESKTOP-APP.md).
 
@@ -32,17 +32,18 @@ desktop app is released on its own versions; see
   Both must print a version, and Compose must be **v2.20+**. If not, install
   Docker Engine and the Compose plugin from
   <https://docs.docker.com/engine/install/>.
-- **4 GB RAM** and **5 GB free disk** for the all-in-one stack. 2 GB is enough
-  only for a light trial: at the default `BULLMQ_WORKER_CONCURRENCY` (50) a busy
-  worker alone can need more than 2 GB — give the host more memory, or lower
-  the concurrency to 20 (see [ENVIRONMENT.md](ENVIRONMENT.md) and
-  [SCALING.md](SCALING.md)). Enabling the optional **UI-test runner**
-  (`ui-runner` profile — scheduled web UI tests in a headless browser) adds
-  **~2 GB disk** for its image and **~2 GB RAM per replica** on top of that.
-  The optional **storage gateway** (`storage` profile — large files, kept in
-  storage you own) needs no extra image and ~100 MB RAM.
-- Ports **8080** (API), **5100** (admin panel) and **8082** (mock server) free
-  — all configurable — plus **8081** if you enable the storage gateway.
+- **6 GB RAM** and **7 GB free disk** for the all-in-one stack as
+  `.env.example` sets it up. The **UI-test runner** (`ui-runner` profile —
+  scheduled web UI tests in a headless browser) takes ~2 GB of each: its image
+  and ~2 GB RAM per replica. Without it (remove `ui-runner` from
+  `COMPOSE_PROFILES`) the stack needs **4 GB RAM** and **5 GB disk**. 2 GB RAM
+  is enough only for a light trial: at the default `BULLMQ_WORKER_CONCURRENCY`
+  (50) a busy worker alone can need more than 2 GB — give the host more memory,
+  or lower the concurrency to 20 (see [ENVIRONMENT.md](ENVIRONMENT.md) and
+  [SCALING.md](SCALING.md)). The **storage gateway** (`storage` profile —
+  large files, kept in storage you own) needs no extra image and ~100 MB RAM.
+- Ports **8080** (API), **5100** (admin panel), **8082** (mock server) and
+  **8081** (storage gateway) free — all configurable.
 - **Hostnames and TLS certificates** for real use: two (Callman and the admin
   panel), three with a mock domain. Which ones and how to name them:
   [NETWORK.md](NETWORK.md#hostnames).
@@ -146,7 +147,7 @@ Open `.env` in an editor and fill in every `<CHANGE_ME...>` value:
   `ADMIN_JWT_SECRET`, `ADMIN_JWT_REFRESH_SECRET`
 - **`PUBLIC_API_BASE_URL`** — the address your users reach the API on, as they
   type it (scheme + host, no trailing slash, no `/api`), e.g.
-  `https://callman.yourcompany.local`. Every desktop fetches its updates from
+  `https://callman.corp.internal`. Every desktop fetches its updates from
   it. `.env.example` ships `https://callman.example.com`; replace it (or comment
   it out for a first local test) — `preflight.sh` refuses the example value.
 
@@ -215,8 +216,9 @@ docker compose ps
 Expected — `callman-backend`, `callman-admin`, `callman-mock`,
 `callman-worker-1` and (with the bundled databases) `callman-mongo`,
 `callman-redis` all show **`running`**, and `healthy` once warmed up (the app
-containers report `healthy` only once they reach MongoDB and Redis). With the
-optional profiles you also see `callman-storage` and `callman-ui-runner-1`. `callman-migrate` shows **`Exited (0)`** — that is
+containers report `healthy` only once they reach MongoDB and Redis), and
+`callman-storage` and `callman-ui-runner-1` with their profiles (on in
+`.env.example`). `callman-migrate` shows **`Exited (0)`** — that is
 correct, the migrator is a one-shot job that finishes and stops.
 
 **b) Migration succeeded:**
@@ -277,7 +279,7 @@ readable, but nothing can be saved. Activating takes about ten seconds.
 2. Log in with the `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` you set
    in step 4.
 3. A **license activation** dialog appears (also reachable any time at
-   **On-Prem → License**).
+   **System → License**).
 4. Paste the `CALLMAN-LICENSE-v1...` certificate we sent you and press
    **Activate license**.
 
@@ -290,7 +292,7 @@ Verify from the API if you like:
 ```bash
 curl -H "Authorization: Bearer <your token>" \
   http://localhost:8080/api/license
-# → {"licensed":true,"status":"active","companyName":"...","seatsUsed":3,"seatsMax":50,...}
+# → {"licensed":true,"status":"active","companyName":"...","seatsUsed":<n>,"seatsMax":<n>,...}
 ```
 
 **Renewing later** is the same flow: paste the new certificate over the old
@@ -305,7 +307,7 @@ By default users sign in to Callman with an email and password and can create
 their own accounts.
 
 To use your **corporate LDAP / Active Directory** instead, or to stop people
-self-registering, go to the admin panel → **On-Prem → Authentication**. You
+self-registering, go to the admin panel → **System → Authentication**. You
 can test the directory connection before saving, and changes apply within
 about 30 seconds — nothing to restart, and no `.env` edit.
 
@@ -334,13 +336,13 @@ Do these before handing the system to users.
 ### TLS and the reverse proxy
 
 The containers speak plain HTTP. For real use, put your own reverse proxy
-(nginx, HAProxy, F5, …) with your TLS certificate in front of them; Callman
+(nginx, HAProxy, an L7 load balancer, …) with your TLS certificate in front of them; Callman
 needs no certificate itself. The hostnames to create and how to name them are
 in [NETWORK.md](NETWORK.md#hostnames). What goes where:
 
 | Upstream | Proxy route | Must-have settings | Details |
 |---|---|---|---|
-| API `:8080` | your Callman host, `/` | Forward `Host` and `X-Forwarded-Proto`; set `PUBLIC_API_BASE_URL` to the `https://` address; return 404 for `/ops`, `/metrics` and `/api/internal`; long timeouts, since desktops download their installers here; do not buffer responses on `/api/realtime/` (nginx already doesn't — check with `scripts/check-realtime.sh`) | [NETWORK.md](NETWORK.md), [DESKTOP-APP.md](DESKTOP-APP.md) §2, [REALTIME.md](REALTIME.md) |
+| API `:8080` | your Callman host, `/` | Forward `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`; set `PUBLIC_API_BASE_URL` to the `https://` address and `PUBLIC_API_PROXY_HOPS=1` (one proxy); return 404 for `/ops`, `/metrics` and `/api/internal`; keep `/api/v1/mcp`, `/api/v1/oauth/` and `/.well-known/oauth-*` open (AI tools connect there); read timeout above 45 s and long timeouts, since desktops download their installers here; do not buffer responses on `/api/realtime/` (nginx already doesn't — check with `scripts/check-realtime.sh`) | [NETWORK.md](NETWORK.md), [DESKTOP-APP.md](DESKTOP-APP.md) §2, [REALTIME.md](REALTIME.md) |
 | Admin panel `:5100` | its own host, admin network / VPN only | Body limit off and long timeouts for installer uploads (nginx: `client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 1800s;`) | [DESKTOP-APP.md](DESKTOP-APP.md) §2 |
 | Mock server `:8082` | its own domain, or `/mock/` on the API host | 2 MB body limit, 120 s read timeout; then `MOCK_SERVE_ON_API=false` | [MOCK-SERVER.md](MOCK-SERVER.md) |
 | Storage gateway `:8081` *(storage profile)* | `/storage/` on the API host | Body limit off, buffering off, long timeouts; set `CALLMAN_STORAGE_PUBLIC_URL` | [STORAGE.md](STORAGE.md) |
@@ -380,23 +382,6 @@ start on the new version. A migration that builds new indexes on a large
 database takes longer than usual — let it finish
 (`docker compose logs -f migrate`); the backend waits for it by design.
 Confirm with `curl http://localhost:8080/version`.
-
-### Coming from on-prem 1.0.x
-
-On-prem 1.1.0 is a **new installation, not an upgrade** of 1.0.x. The images
-(`registry.meiksense.com`), this repository and the desktop app are new, and
-every part of the stack carries one version.
-
-1. Ask us for a user name and token for `registry.meiksense.com`; the old
-   registry token does not work there.
-2. Back up the old installation — its database and its `.env`
-   ([BACKUP.md](BACKUP.md)) — and keep the backup until you no longer need it.
-3. Stop the old stack in its own folder (`docker compose down`). Keep its
-   volumes until you are sure you do not need them.
-4. Install 1.1.0 from this repository, from step 1 of this guide, with a new
-   `.env` made from this release's `.env.example`.
-5. Users uninstall the old desktop app and install the new one
-   ([DESKTOP-APP.md](DESKTOP-APP.md#5-the-first-install)).
 
 ### Rollback note
 

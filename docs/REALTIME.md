@@ -8,9 +8,9 @@ review request, a finished run, work for the desktop's AI-tools relay.
 
 What it changes for you:
 
-- **Far fewer requests.** An idle desktop used to make ~14 requests a minute
-  (more with AI-tool relays on); with live updates it makes about 2. With
-  1 000 users open all day that is the difference between ~240 and ~40
+- **Far fewer requests.** An idle desktop that polls makes ~14 requests a
+  minute (more with AI-tool relays on); with live updates it makes about 2.
+  With 1 000 users open all day that is the difference between ~240 and ~40
   requests per second on the backend.
 - **No new service, image, port or secret.** It runs inside the backend you
   already have and uses the Redis you already have (a Redis Stream,
@@ -42,9 +42,9 @@ balancer, a WAF):
 
 1. **It must not buffer the response.** The backend sends
    `X-Accel-Buffering: no`, which **nginx** honours on its own — no change
-   needed. Other products need buffering off for `/api/realtime/` (F5 BIG-IP:
-   no response buffering / "streaming" on that path; HAProxy and Traefik do
-   not buffer by default).
+   needed. Other load balancers and WAFs may need response buffering turned off
+   ("streaming") for `/api/realtime/`; HAProxy and Traefik do not buffer by
+   default.
 2. **Its idle timeout must exceed 25 s.** The backend writes a heartbeat line
    every 25 s; nginx's default `proxy_read_timeout` (60 s) is fine, and the
    1800 s from [DESKTOP-APP.md](DESKTOP-APP.md) §2 is too.
@@ -67,7 +67,7 @@ From a workstation on the users' network, against the address the desktops
 use:
 
 ```bash
-./scripts/check-realtime.sh https://callman.yourcompany.local
+./scripts/check-realtime.sh https://callman.corp.internal
 ```
 
 | Result | Meaning |
@@ -76,7 +76,7 @@ use:
 | `✗ First event only after … ms` | A hop buffers responses. Desktops still work but keep polling — turn buffering off for `/api/realtime/` on that hop. |
 | `! … answered 404` | `REALTIME_ENABLED=false` on the backend. |
 
-The same by hand: `curl -N https://callman.yourcompany.local/api/realtime/probe`
+The same by hand: `curl -N https://callman.corp.internal/api/realtime/probe`
 must print `event: hello` at once, then two `: hb` lines one second apart, then
 `event: bye`. If all of it appears at the same moment after 3 s, something
 buffers.
@@ -101,8 +101,8 @@ REALTIME_ENABLED=false
 ```
 
 or `backend.realtimeEnabled: false` in your Helm values. Once the backend
-restarts with it, desktops are refused when their stream reconnects and go
-back to polling as before; nothing else changes.
+restarts with it, desktops are refused when their stream reconnects and poll
+every few seconds instead; nothing else changes.
 
 ## Tuning (rarely needed)
 
@@ -124,7 +124,7 @@ back to polling as before; nothing else changes.
   reads every event, so no sticky sessions are needed.
 - **What travels over the stream** is only "this changed" — an id and a status,
   never content. The desktop then loads the data through the normal API with
-  the user's permissions, exactly as before.
+  the user's permissions.
 - **Signing out** (or a session evicted by the per-user session limit) closes
   that session's streams immediately.
 - **External Redis** must be 5.0 or newer (streams); the documented minimum

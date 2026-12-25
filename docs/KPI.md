@@ -2,28 +2,28 @@
 
 Callman computes test-automation KPIs for every tribe and squad from the tests it
 holds — scenarios, UI tests and pipeline collections — and shows them in the
-admin panel (**QA / KPI**) and to every user in the desktop app (**KPI**). This
-page explains what is counted, how each of your current Grafana panels maps to a
-Callman KPI, and where the numbers can differ.
+admin panel (**Quality & KPI**) and to every user in the desktop app (**KPI**).
+This page explains what is counted, the ready-made KPI templates, and where the
+numbers can differ from a report built elsewhere.
 
-Personal scorecards (the weighted per-person KPIs that existed before) are still
-there, under **QA / KPI → Personal scorecards**.
+Personal scorecards (weighted per-person KPIs) are under **Quality & KPI →
+Personal scorecards**.
 
 ## 1. Groups
 
-| Your term | In Callman |
+| Term | In Callman |
 |---|---|
 | Tribe | A top-level on-prem group |
 | Squad | A subgroup |
-| Project → squad mapping (`project_squad` in your SQL) | Not needed. Every scenario, UI test and pipeline collection already belongs to a squad (its group). |
-| The whole organization (the top unit of your reports) | The **Organization** row |
-| Tribes `Unknown`, `Archive` | **KPI settings → Rollups** |
+| Which squad a test belongs to | Its group: every scenario, UI test and pipeline collection already belongs to one. |
+| The whole organization | The **Organization** row |
+| Groups to keep out of the totals (an archive, an unassigned bucket) | **KPI settings → Rollups** |
 
 ## 2. KPI fields on a test
 
 Every scenario, UI test and pipeline collection has four KPI fields. They are set
 in the desktop app (the item's settings, **KPI** section) or in bulk in
-**QA / KPI → Test inventory**. Changing them never changes the test's content,
+**Quality & KPI → Test inventory**. Changing them never changes the test's content,
 version or approval, and every change is logged in the workspace history
 (`KPI fields changed`).
 
@@ -35,7 +35,7 @@ version or approval, and every change is logged in the workspace history
 | Leave out of KPIs | yes / no | no |
 
 A scenario folder can also be left out of KPIs: every scenario in it is then
-excluded (your `healthcheck` projects).
+excluded (health checks and smoke tests, for example).
 
 By default anyone who can edit the test can change its KPI fields, plus the
 approvers of its group. **KPI settings → Who may change the KPI fields of a test → Only the group's
@@ -80,54 +80,50 @@ the period, so reruns never inflate them.
 | Failed tests | executed tests whose latest run in the period failed |
 | Runs | every decided run in the period, reruns included |
 
-## 5. Your Grafana panels in Callman
+## 5. KPI templates
 
-Create each one in **QA / KPI → KPI catalog → New team KPI**, starting from its template.
+Create a team KPI in **Quality & KPI → KPI catalog → New team KPI**, from one of
+these templates or from your own formula over the measures of §4.
 
-| Your panel | Callman template | Formula | Period |
+| Template | Formula | Period | Better |
 |---|---|---|---|
-| Test Automation Scenario counts (squad), Tribe Base Test Automation Scenario (tribe) | Regression automation coverage | Valid regression tests ÷ (Regression tests − can't be automated − no need to automate) | Quarter, from the last snapshot of the quarter |
-| Weekly Automation Run Ratio | Automation run pass ratio | Passed tests ÷ Executed tests | Week (Monday–Sunday) |
-| Weekly Automation Run Ratio — executed vs selected | Regression execution coverage | Executed regression tests ÷ Regression tests | Week |
-| Will Be Automated count | Automation backlog | Will be automated (a count) | Week |
-| Regression / Total Scenario | Regression share | Regression tests ÷ Tests | Quarter |
-| Running tests today | **QA / KPI → Live runs** and the desktop's *Running now* | runs queued or running now, by group | Live |
+| Regression automation coverage | Valid regression tests ÷ (Regression tests − can't be automated − no need to automate) | Quarter, from the last snapshot of the quarter | higher |
+| Automation run pass ratio | Passed tests ÷ Executed tests | Week (Monday–Sunday) | higher |
+| Regression execution coverage | Executed regression tests ÷ Regression tests | Week | higher |
+| Automation backlog | Will be automated (a count) | Week | lower |
+| Regression share | Regression tests ÷ Tests | Quarter | higher |
 
-Field by field:
+Every template starts with the **pooled** rollup (§6). Runs queued or running
+now, by group, are on **Quality & KPI → Live runs** and the desktop's *Running
+now*.
 
-| Your field | Callman |
+How Callman counts:
+
+| Question | Callman |
 |---|---|
-| `tbl_test_result.level` SUCCESS / FAILURE / ERROR | run status passed / failed (stopped is not decided) |
-| `ROW_NUMBER() … ORDER BY startDate DESC` per test and week | the latest decided run of each test in the period |
-| `test_scenario_id` / `test_key` (test identity) | the scenario, UI test or pipeline collection itself |
-| `included_in_regression_count` | Regression tests |
-| `kpi_valid_for_regression_success_count` | Valid regression tests (§3) |
-| `cant_automated_count_in_regression_scope` | Regression tests that can't be automated |
-| `no_need_to_automate_count_in_regression_scope` | Regression tests with no need to automate |
-| `total_scenario_count` | Tests |
-| `automation_status = 'Will Be Automated'` | Will be automated |
-| `MAX(DATE(create_date))` in the quarter (latest daily report) | the last snapshot taken in the quarter |
-| `tbl_qastudio_kpi.target_min` / `target` | **QA / KPI → Targets** (§7) |
-| `LIKE '%healthcheck%'` | *Leave out of KPIs* on the test or its folder |
+| Which run results count | passed and failed (stopped, queued and running runs are not decided) |
+| Which run of a test counts | the latest decided run of each test in the period |
+| What one test is | the scenario, UI test or pipeline collection itself |
+| A quarter's inventory | the last snapshot taken in the quarter |
+| Minimum and target values | **Quality & KPI → Targets** (§7) |
+| Tests to leave out (health checks) | *Leave out of KPIs* on the test or its folder |
 
 ## 6. Tribe and organization values
 
 Each KPI says how a tribe (and the organization) is computed — its **rollup** in
 the KPI catalog:
 
-- **Pooled** — add up the numbers of every squad, then divide. This is your
-  *Tribe Base Test Automation Scenario* panel.
+- **Pooled** — add up the numbers of every squad, then divide.
 - **Average** — the average of the squads' own values; the organization is the
-  average of the tribes. This is your tribe ranking panel (and your
-  "Technology and Architecture Excellence = average of the other tribes").
+  average of the tribes.
 
-Your two tribe panels use different methods, so they show different values for
-the same tribe. In Callman a KPI has one method, written next to its value. If
-you need both, create the KPI twice with different rollups.
+The two methods give different values for the same tribe. A KPI has one method,
+written next to its value. If you need both, create the KPI twice with
+different rollups.
 
 ## 7. Targets
 
-**QA / KPI → Targets** holds a minimum and a target per KPI, quarter and group,
+**Quality & KPI → Targets** holds a minimum and a target per KPI, quarter and group,
 in percent for percentage KPIs (0–100). A squad without its own row uses its
 tribe's, then the organization default. A weekly KPI uses the target of the
 quarter the week belongs to. Status:
@@ -162,13 +158,13 @@ For a "lower is better" KPI (the backlog) the comparisons are reversed.
 
 | Where | What |
 |---|---|
-| Admin panel, **QA / KPI** | `kpi:read` (analyst and up) sees the KPIs; `kpi:manage` (admin and up) edits KPIs, targets, KPI fields and settings. A scoped admin sees only their groups, never the organization row. |
+| Admin panel, **Quality & KPI** | `kpi:read` (analyst and up) sees the KPIs; `kpi:manage` (admin and up) edits KPIs, targets, KPI fields and settings. A scoped admin sees only their groups, never the organization row. |
 | Desktop, **KPI** | Every on-prem user sees their own squads and tribes in full, their tribe's squad ranking (values only), the organization, and their own personal scorecard — never anyone else's. Each part has a switch in **KPI settings → Desktop**. |
 
 ## 10. Grafana
 
 Grafana reads the KPIs through the **Public API** with an organization-owned
-integration token that an admin creates in **Integration → Public API** — no service
+integration token that an admin creates in **System → Public API** — no service
 account, no personal token. [GRAFANA.md](GRAFANA.md) has the data source, the ready
 dashboard (`grafana/callman-kpi.json`, with the panels of §5) and the field list;
 [PUBLIC_API.md](PUBLIC_API.md) the API reference. The endpoints:
@@ -184,29 +180,17 @@ dashboard (`grafana/callman-kpi.json`, with the panels of §5) and the field lis
 **KPI settings → KPIs per person** (on by default) makes the engine compute the
 per-person numbers; they are only ever read through the Public API.
 
-The older `GET /api/kpi/feed` (a personal access token with `scenarios:read`, the
-token owner's groups only) still works for existing dashboards but is deprecated —
-move them to `/api/public/v1/kpi/results`, which has the same fields plus `level`,
-`groupPath`, `tribe`, `templateKey`, paging and CSV.
+`GET /api/kpi/feed` (a personal access token with `scenarios:read`, the token
+owner's groups only) is deprecated: use `/api/public/v1/kpi/results`, which has
+the same fields plus `level`, `groupPath`, `tribe`, `templateKey`, paging and CSV.
 
-## 11. Where numbers differ from your current dashboards
+## 11. What is not counted
 
-- **Manual test cases in Jira are not counted.** Callman counts only the tests it
-  holds. A test that lives only in Jira is in neither the numerator nor the
-  denominator, so coverage is usually higher than in your Jira-based reports.
-  Record such tests in Callman (for example a placeholder scenario marked *Will
-  be automated*) to bring them into the scope.
+- **Tests that live only in another tool** (manual test cases in a test
+  management tool, say) are in neither the numerator nor the denominator: Callman
+  counts only the tests it holds, so its coverage can be higher than a report
+  built from that tool. Record such tests in Callman (for example a placeholder
+  scenario marked *Will be automated*) to bring them into the scope.
 - Inventory history starts on the first engine run (§8).
 - Values are percentages with one decimal everywhere; the targets use the same
   scale.
-
-## 12. To confirm with you
-
-These start with the defaults below and are all settings:
-
-| Question | Default |
-|---|---|
-| How old may the last passing run of a valid regression test be? | 14 days |
-| Do runs from a user's own desktop count? | yes |
-| Tribe coverage: pooled or average of squads? | pooled |
-| "Will Be Automated": backlog size (snapshot) or tests added that week? | backlog size |

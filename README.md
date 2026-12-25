@@ -11,8 +11,8 @@ one command gives you a working install. You can point it at your company's
 existing databases instead.
 
 This documentation describes Callman on-prem 1.1.0 — backend, admin panel and
-UI-test runner 1.1.0, Helm chart 1.1.0, CLI (`callme-cli`) 1.17.0, MCP
-(`callman-mcp`) 0.21.0. The desktop app is released on its own versions;
+UI-test runner 1.1.0, Helm chart 1.1.0, CLI (`callme-cli`) 2.0.1, MCP
+(`callman-mcp`) 1.0.1. The desktop app is released on its own versions;
 see [docs/DESKTOP-APP.md](docs/DESKTOP-APP.md).
 
 ---
@@ -94,7 +94,11 @@ kubectl -n callman create secret docker-registry callman-pull \
   --docker-server=registry.meiksense.com --docker-username='<REGISTRY_USER>' \
   --docker-password=<ACCESS_TOKEN>
 
-# 2. Create the secrets (the .env secrets, as one Kubernetes Secret)
+# 2. Create the secrets (the .env secrets, as one Kubernetes Secret). The
+#    database passwords go into shell variables first, so the same value lands
+#    in the password and in the URIs without being printed.
+MONGO_PW=$(openssl rand -hex 24)
+REDIS_PW=$(openssl rand -hex 24)
 kubectl -n callman create secret generic callman-secrets \
   --from-literal=JWT_SECRET=$(openssl rand -hex 32) \
   --from-literal=JWT_REFRESH_SECRET=$(openssl rand -hex 32) \
@@ -104,11 +108,12 @@ kubectl -n callman create secret generic callman-secrets \
   --from-literal=ADMIN_JWT_REFRESH_SECRET=$(openssl rand -hex 32) \
   --from-literal=ADMIN_BOOTSTRAP_EMAIL=admin@example.com \
   --from-literal=ADMIN_BOOTSTRAP_PASSWORD='<strong password>' \
-  --from-literal=MONGO_ROOT_PASSWORD='<password>' \
-  --from-literal=REDIS_PASSWORD='<password>' \
-  --from-literal=MONGODB_URI='mongodb://callman:<mongo password>@callman-mongo:27017/callman?authSource=admin' \
-  --from-literal=REDIS_URL='redis://:<redis password>@callman-redis:6379' \
-  --from-literal=CALLMAN_MONGODB_URI='mongodb://callman:<mongo password>@callman-mongo:27017/callman?authSource=admin'
+  --from-literal=MONGO_ROOT_PASSWORD="$MONGO_PW" \
+  --from-literal=REDIS_PASSWORD="$REDIS_PW" \
+  --from-literal=MONGODB_URI="mongodb://callman:${MONGO_PW}@callman-mongo:27017/callman?authSource=admin" \
+  --from-literal=REDIS_URL="redis://:${REDIS_PW}@callman-redis:6379" \
+  --from-literal=CALLMAN_MONGODB_URI="mongodb://callman:${MONGO_PW}@callman-mongo:27017/callman?authSource=admin"
+unset MONGO_PW REDIS_PW
 # CALLMAN_MONGODB_URI is the admin panel's MongoDB (the same URI as MONGODB_URI);
 # the panel refuses to start without it. The host names callman-mongo /
 # callman-redis assume the release is named "callman" as in step 4.
@@ -122,7 +127,7 @@ EOF
 # 4. Install (migrations run automatically as a one-shot Job)
 helm registry login registry.meiksense.com -u '<REGISTRY_USER>'   # asks for the token
 helm install callman oci://registry.meiksense.com/callman/charts/callman \
-  -n callman -f my-values.yaml
+  --version 1.1.0 -n callman -f my-values.yaml
 
 # 5. Verify
 kubectl -n callman get pods        # migrate Completed, everything else Running
@@ -151,7 +156,7 @@ at them — you can mix freely (e.g. your Mongo, our Redis):
 
 ```dotenv
 # Option A: edit .env only — remove the profile, set the URI
-COMPOSE_PROFILES=bundled-redis        # keep our Redis, drop our MongoDB
+COMPOSE_PROFILES=bundled-redis,ui-runner,storage   # keep our Redis, drop our MongoDB
 MONGODB_URI=mongodb://user:pass@mongo.corp.internal:27017/callman?authSource=admin
 ```
 
@@ -175,7 +180,7 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
 
 | File | Purpose |
 |---|---|
-| [`docker-compose.yml`](docker-compose.yml) | **Option A** — the stack: backend, worker, one-shot migrator, admin panel, optional bundled MongoDB + Redis |
+| [`docker-compose.yml`](docker-compose.yml) | **Option A** — the stack: backend, workers, one-shot migrator, admin panel, mock server, UI-test runner, storage gateway, and the bundled MongoDB + Redis (or your own) |
 | [`.env.example`](.env.example) | Option A configuration template — copy to `.env` and fill in. **The only file you edit.** |
 | [`helm/callman/`](helm/callman/) | **Option B** — the Helm chart: the same stack for Kubernetes / OpenShift |
 | [`docs/HELM-INSTALL.md`](docs/HELM-INSTALL.md) | Helm install guide: secrets, OpenShift/Ingress, upgrades, airgap, `.env` → values mapping |
@@ -191,15 +196,15 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
 | [`docs/SERVER-MIGRATION.md`](docs/SERVER-MIGRATION.md) | Moving Callman to another server: what both servers need for the admin panel's Migration page |
 | [`docs/AUTH_SETUP.md`](docs/AUTH_SETUP.md) | How people sign in — email + password, your corporate LDAP / Active Directory, single sign-on (OIDC / SAML) and the emailed sign-in code (configured in the admin panel) |
 | [`docs/EMAIL.md`](docs/EMAIL.md) | Email delivery through your own mail server and which emails Callman sends |
-| [`docs/UI-RUNNER.md`](docs/UI-RUNNER.md) | Optional UI-test runner: scheduled web UI tests in a headless browser |
-| [`docs/STORAGE.md`](docs/STORAGE.md) | Where Callman keeps large files: connect your own S3 / MinIO / FileNet, and the optional storage gateway |
+| [`docs/UI-RUNNER.md`](docs/UI-RUNNER.md) | The UI-test runner: scheduled web UI tests in a headless browser |
+| [`docs/STORAGE.md`](docs/STORAGE.md) | Where Callman keeps large files: connect your own S3 / MinIO / FileNet, and the storage gateway |
 | [`docs/DATABASE-CONNECTIONS.md`](docs/DATABASE-CONNECTIONS.md) | Test databases (Oracle, PostgreSQL, MySQL, SQL Server, MongoDB): what connects from where — workstations and the cluster — the ports to open, the Oracle 11g client, company CA certificates, and what each connection-test message means |
 | [`docs/MOCK-SERVER.md`](docs/MOCK-SERVER.md) | The mock server: routing `/mock/*` to its own container/pod, mock lifetime, mock engine v2 (resources and data, sign-in simulation, faults, test sessions, imports), limits for load tests |
 | [`docs/APP-BUILDS.md`](docs/APP-BUILDS.md) | Mobile app builds: publish Android/iOS builds from CI with `callme build publish`, testers install them on an emulator/simulator in one click |
 | [`docs/DESKTOP-APP.md`](docs/DESKTOP-APP.md) | Getting a new desktop version to your users: upload it once in the admin panel and every desktop updates itself |
 | [`docs/SCALING.md`](docs/SCALING.md) | Watch the job backlog and add worker containers under load |
 | [`docs/LOAD-LAB.md`](docs/LOAD-LAB.md) | Load Testing Lab: fire N × scenario runs at once and read the report |
-| [`docs/KPI.md`](docs/KPI.md) | Team KPIs per tribe and squad: test KPI fields, the validity rule, how your Grafana panels map to Callman, targets |
+| [`docs/KPI.md`](docs/KPI.md) | Team KPIs per tribe and squad: test KPI fields, the validity rule, the KPI templates, targets |
 | [`docs/PUBLIC_API.md`](docs/PUBLIC_API.md) | Public API for company systems: admin-minted integration tokens with scopes, KPIs, test runs and inventory, usage and licence, the SIEM audit stream (Splunk / Filebeat), Prometheus, OpenAPI |
 | [`docs/GRAFANA.md`](docs/GRAFANA.md) | Grafana: the Infinity data source, the ready KPI dashboard and its panels |
 | [`docs/MONITORING.md`](docs/MONITORING.md) | DevOps monitoring: Prometheus `/metrics` catalog, the `/ops/*` JSON diagnostics API, log levels and rotation |
@@ -237,14 +242,13 @@ running on the Docker host: **[docs/EXTERNAL-DATABASES.md](docs/EXTERNAL-DATABAS
   same MongoDB directly and has its own login. It calls the backend only for a
   few internal actions the backend owns: connection and storage tests, desktop
   releases, and the Oracle client install.
-- **ui-runner** *(optional, off by default)* — runs your team's **web UI test
-  flows** on a schedule, in a headless browser on this server. Separate,
-  larger image; enabled with one `.env` line — see
-  [docs/UI-RUNNER.md](docs/UI-RUNNER.md).
-- **storage** *(optional, off by default)* — the gateway for **large files**
-  (mobile build artifacts, recordings). It stores nothing itself: you connect
-  your own S3 / MinIO / FileNet in the admin panel under **Storage**. Same image
-  as the backend, enabled with one `.env` line — see
+- **ui-runner** — runs your team's **web UI test flows** on a schedule, in a
+  headless browser on this server. Separate, larger image. On by default in
+  Compose and Helm — see [docs/UI-RUNNER.md](docs/UI-RUNNER.md).
+- **storage** — the gateway for **large files** (mobile build artifacts,
+  recordings, desktop installers). It stores nothing itself: you connect your
+  own S3 / MinIO / FileNet in the admin panel under **System → Storage**. Same image as
+  the backend. On by default in Compose and Helm — see
   [docs/STORAGE.md](docs/STORAGE.md).
 - **mock** — answers your users' mock APIs (`/mock/*`) from a container of its
   own, so mock traffic never slows the API — see
@@ -318,11 +322,6 @@ stack.
 
 Migrations apply automatically. Details + rollback notes:
 [docs/INSTALL.md](docs/INSTALL.md#updating).
-
-**Coming from on-prem 1.0.x?** On-prem 1.1.0 is a new installation, not an
-update: new registry, new repository, new desktop app. Steps:
-[Compose](docs/INSTALL.md#coming-from-on-prem-10x) ·
-[Helm](docs/HELM-INSTALL.md#coming-from-on-prem-10x).
 
 ---
 

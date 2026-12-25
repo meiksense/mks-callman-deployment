@@ -137,17 +137,26 @@ backend:
   metricsEnabled: true              # ≈ METRICS_ENABLED
   # ≈ REALTIME_ENABLED. Live updates: desktops listen on GET /api/realtime/stream
   # (server-sent events) instead of polling every few seconds. Works through
-  # ingress-nginx and OpenShift Routes as is; `false` makes desktops poll as
-  # before. See docs/REALTIME.md.
+  # ingress-nginx and OpenShift Routes as is; `false` makes desktops poll every
+  # few seconds instead. See docs/REALTIME.md.
   realtimeEnabled: true
   logLevel: info                    # ≈ LOG_LEVEL (debug|info|warn|error); probes/scrapes log at debug
   clientOrigin: ""                  # ≈ CLIENT_ORIGIN (CSV of extra CORS origins)
-  # ≈ PUBLIC_API_BASE_URL. SET IT once desktop auto-update is in use: it is the
-  # address every desktop is told to fetch updates from. Empty means the backend
-  # guesses it from each request, and behind an ingress that does not forward
-  # X-Forwarded-Proto that yields http:// — which the macOS updater refuses.
+  # ≈ PUBLIC_API_BASE_URL: the address desktops, CI and AI tools reach the API
+  # on (desktop updates, download links, the MCP sign-in). No trailing slash,
+  # no /api. "" = derived from backend.ingress.host or backend.route.host
+  # (https:// when the Ingress has `tls`; a Route always has TLS). Set it when
+  # TLS ends in front of the Ingress (a load balancer with the certificate):
+  # the derived http:// address would be refused by the macOS updater and by
+  # the MCP sign-in.
   publicApiBaseUrl: ""
-  # ≈ MOCK_PUBLIC_BASE_URL. Legacy; prefer mock.publicUrl (same meaning).
+  # ≈ PUBLIC_API_PROXY_HOPS: how many proxies in front of the API append to
+  # X-Forwarded-For, which the Public API IP allowlist reads. "" = 1 when the
+  # backend has an Ingress or a Route (the ingress controller / router is one
+  # hop), else 0 (the socket address). 2 = e.g. an L7 load balancer in front of
+  # the ingress controller.
+  proxyHops: ""
+  # ≈ MOCK_PUBLIC_BASE_URL; mock.publicUrl means the same and wins.
   mockPublicBaseUrl: ""
   # ── Desktop auto-update (see docs/DESKTOP-APP.md) ────────────────────────
   # ≈ HTTP_REQUEST_TIMEOUT_MS. Node applies it to the whole request INCLUDING
@@ -173,6 +182,8 @@ backend:
     enabled: false
     className: ""
     host: ""
+    # The chart sets long timeouts and a 16 MB request-body limit (imports,
+    # fixture files, MCP calls); anything here overrides them.
     annotations: {}
     tls: []                         # standard networking.k8s.io/v1 tls list
   route:
@@ -380,7 +391,10 @@ keda:
     keyPrefix: bull
 
 uiRunner:                           # ≈ COMPOSE_PROFILES ui-runner
-  enabled: false
+  # Runs web UI tests and recordings on the server (scheduled runs, CI, the
+  # "Run on server" button) in headless Chromium. On by default; `false`
+  # leaves it out, and UI tests then run only on testers' desktops.
+  enabled: true
   image:
     repository: registry.meiksense.com/callman/callman-ui-runner
     tag: ""                         # "" -> Chart.appVersion
@@ -428,15 +442,20 @@ storage:                            # ≈ COMPOSE_PROFILES storage
   # The gateway for LARGE files (mobile build artifacts, recordings). It is a
   # CONNECTOR: files go to the S3 / MinIO / FileNet connected in the admin panel
   # under Storage, so they stay in your infrastructure and your backup regime.
-  # Runs from backend.image — no browser, so no second image to pull.
-  enabled: false
+  # Runs from backend.image — no browser, so no second image to pull. On by
+  # default; it starts without a provider and serves files once one is
+  # connected. `false` leaves it out.
+  enabled: true
   replicaCount: 1                   # stateless, so scale freely (unless localVolume)
   port: 8081                        # ≈ CALLMAN_STORAGE_PORT
   healthPort: 9092                  # ≈ CALLMAN_STORAGE_HEALTH_PORT
-  # The address users and CI reach the gateway on, e.g.
-  # https://callman.corp.internal — no trailing slash, no /storage path.
-  # Callman puts it in every download link, which is how your provider's own
-  # endpoint and credentials never reach a client. REQUIRED in practice.
+  # ≈ CALLMAN_STORAGE_PUBLIC_URL: the address users and CI reach the gateway
+  # on, e.g. https://callman.corp.internal — no trailing slash, no /storage
+  # path. Callman puts it in every download link, which is how your provider's
+  # own endpoint and credentials never reach a client. "" = derived from the
+  # storage Ingress/Route host (the backend's when they share it). Set it when
+  # you expose the gateway some other way; with no address the download links
+  # are relative and the install notes say so.
   publicUrl: ""
   maxUploadBytes: 524288000         # 500 MB; raise the ingress body size to match
   # ≈ SHUTDOWN_TIMEOUT_MS for THIS pod: how long in-flight transfers may finish
@@ -452,18 +471,21 @@ storage:                            # ≈ COMPOSE_PROFILES storage
       memory: 256Mi
     limits:
       memory: 1Gi
+  # Exposure follows the backend, like the mock server's: with no host of its
+  # own the storage Ingress/Route joins the backend's host on the /storage
+  # path (a prefix the API never serves), so no extra DNS name is needed.
   ingress:
-    enabled: false
-    className: ""
-    host: ""                        # may be the SAME host as backend.ingress
+    enabled: ""                     # "" = when backend.ingress.enabled; true/false forces it
+    className: ""                   # "" = backend.ingress.className
+    host: ""                        # "" = backend.ingress.host
     path: /storage
     # The chart sets the body-limit and timeout annotations for you; anything here
     # overrides them.
     annotations: {}
-    tls: []
+    tls: []                         # [] on the backend's host = backend.ingress.tls
   route:                            # OpenShift; mutually exclusive with ingress
-    enabled: false
-    host: ""
+    enabled: ""                     # "" = when backend.route.enabled with a known host
+    host: ""                        # "" = backend.route.host
     # `haproxy.router.openshift.io/timeout: 1h` is set for you; override here.
     annotations: {}
     tls:
@@ -501,11 +523,10 @@ mock:                               # the public /mock/* surface (mock-server.js
   #
   # Exposure follows the backend unless forced (see ingress/route below): with
   # no host of its own the mock Ingress/Route joins the backend's host on the
-  # /mock path, so `helm upgrade` moves mock traffic to these pods without a
-  # DNS change and published mock URLs stay the same. Once that happens the
-  # API stops executing mocks (MOCK_SERVE_ON_API=false: it redirects stray
-  # /mock requests here). With neither an Ingress nor a Route the API keeps
-  # serving mocks as before.
+  # /mock path, so mocks need no DNS name of their own. The API then stops
+  # executing mocks (MOCK_SERVE_ON_API=false: it redirects stray /mock
+  # requests here). With neither an Ingress nor a Route the API serves mocks
+  # itself.
   enabled: true
   replicaCount: 1                   # ignored while hpa.enabled
   port: 8082                        # ≈ CALLMAN_MOCK_PORT
@@ -650,7 +671,7 @@ retention:
 migrate:
   backup:
     enabled: true                   # false ≈ SKIP_MIGRATION_BACKUP=1
-    keepCount: 0                    # newest pre-migration dumps kept (0 = all, as before; 10 recommended)
+    keepCount: 0                    # newest pre-migration dumps kept (0 = all; 10 recommended)
     keepDays: 0                     # none older than this (0 = no age limit; 30 recommended)
   backoffLimit: 10
   ttlSecondsAfterFinished: 86400

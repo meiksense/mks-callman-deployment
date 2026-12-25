@@ -74,7 +74,7 @@ Two settings, both in `.env`, both checked by `scripts/preflight.sh`:
 # host. It is also the address the Connect desktops card puts into the IT files
 # and the connect link, and the one a desktop saves when a user typed another
 # name for the same server. Include the scheme, no trailing slash.
-PUBLIC_API_BASE_URL=https://callman.yourcompany.local
+PUBLIC_API_BASE_URL=https://callman.corp.internal
 
 # An installer upload is a single HTTP request of up to 2 GB. The 2-minute
 # default cuts it off part-way.
@@ -82,7 +82,7 @@ HTTP_REQUEST_TIMEOUT_MS=1800000
 ```
 
 **And your reverse proxy.** This is the most common reason a first upload fails.
-The admin panel's vhost now carries the installer bytes, so it needs:
+The admin panel's vhost carries the installer bytes, so it needs:
 
 ```nginx
 location / {
@@ -103,17 +103,16 @@ admin, backend and storage Ingresses and Routes itself. It has to: an OpenShift
 router cuts every transfer off after 30 seconds by default, and no symptom points
 at that. Your own `*.route.annotations` / `*.ingress.annotations` still win.
 
-**Storage must be connected** (admin panel → **Storage**). The installers go
-wherever your other large files go. A 200-seat deployment serving a 200 MB update
-means roughly 40 GB leaving that store within the polling hour, so prefer
-**MinIO or S3**: CMIS/FileNet cannot resume a partial download at all, so one
-interrupted at 90% starts again from zero.
+**Storage must be connected** (admin panel → **System → Storage**). The
+installers go wherever your other large files go. Each published update leaves
+that store once per desktop — N desktops × the installer size within the
+polling hour — so prefer **MinIO or S3**: CMIS/FileNet cannot resume a partial
+download at all, so one interrupted at 90% starts again from zero.
 
 The *Local volume* provider also works, with one requirement: every Callman
 container has to see the same directory, because the API process — not only the
 storage gateway — writes and serves these files. Compose handles that. On
-Kubernetes the volume must be `ReadWriteMany`; the chart does not check this for
-you.
+Kubernetes the volume must be `ReadWriteMany`; the chart refuses it otherwise.
 
 **The storage service itself needs nothing special when you upgrade.** It runs the
 same image as the backend, so `CALLMAN_VERSION` → `docker compose pull` →
@@ -176,23 +175,24 @@ user a **Restart** button. Nobody has to be told anything.
 | not newer than the published version | Callman would then show no update at all to anyone. To undo a bad release, publish a **higher** version, never a lower one. |
 | needs Callman server X or newer | This desktop calls the server in ways yours does not support yet. Upgrade the stack first, then add the desktop. |
 | the request timeout is too short | `HTTP_REQUEST_TIMEOUT_MS` — see §2. |
-| no storage is connected | Connect one under **Storage** first. |
+| no storage is connected | Connect one under **System → Storage** first. |
 
 ### Requiring an update
 
 The **Require this update** checkbox makes the app block users on older versions
 until they take it. Leave it off unless you mean it — confirm the release is
 healthy in the wild for a day first, and remember you can turn it off again from
-the release list at any time. To require it from chosen people first, edit the
-version under **All releases** and set its forced update to targeted users.
+the release list at any time. To require it from chosen people first, open
+**Desktop app → Releases**, find the version under **Versions**, press **Force
+update** and choose **Targeted** with those people.
 
 ---
 
 ## 4. Getting an installer back
 
-The panel keeps every build you upload, and **Desktop app → Releases →
-Uploaded builds** lists them with their files. Expand a release and press Download on any
-file to pull it back to your own machine.
+The panel keeps every build you upload. **Desktop app → Releases** lists every
+version under **Versions** with its files; press **Download** next to a file to
+pull it back to your own machine.
 
 That is the answer to "I need to install this on one more laptop and I no longer
 have the folder you sent us". Nothing had to be kept on your side: the installers
@@ -220,10 +220,6 @@ IT has set it ([§11](#11-connecting-desktops-to-your-server)).
 
 After that one install, every future release arrives on its own.
 
-**A computer with a Callman desktop from on-prem 1.0.x** (app versions 2.0.x):
-uninstall that app first, then install the new one. Its version number is
-higher than 1.1.0, so the new app is not offered to it as an update.
-
 ---
 
 ## 6. Checking it works
@@ -231,7 +227,7 @@ higher than 1.1.0, so the new app is not offered to it as an update.
 From a machine that can reach the backend, with any user's access token:
 
 ```bash
-API=https://callman.yourcompany.local
+API=https://callman.corp.internal
 TOKEN=<a signed-in user's access token>
 
 # The update check. A 404 means nothing is published yet — that is normal.
@@ -244,7 +240,7 @@ curl -i -r 0-99 -o /dev/null -H "Authorization: Bearer $TOKEN" \
 
 # What the app itself asks, and what it decides from.
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$API/api/desktop-releases/latest?os=win&arch=x64&currentVersion=1.0.0" | jq
+  "$API/api/desktop-releases/latest?os=win&arch=x64&currentVersion=0.0.0" | jq
 ```
 
 In that last response, `"updateMode": "auto"` with a `feedUrl` ending in `/` is
@@ -286,7 +282,7 @@ something unusable (send us the app's log from
 **Windows updates are large.**
 Every update is a full download, about 150–250 MB per machine. There is no
 incremental update on Windows in this build. Size the storage link accordingly:
-200 seats ≈ 40 GB in the hour after you publish.
+N desktops × the installer size in the hour after you publish.
 
 **An upload dies part-way.**
 Almost always the reverse proxy (§2). `413` is the body limit; a timeout around
@@ -302,9 +298,8 @@ may be downloading it at that moment.
 
 ## 8. If you would rather not have automatic updates
 
-Tell us, and we will build with the updater left out. Those builds behave exactly
-as before: you distribute the installers, each user runs them. Nothing in the
-deployment changes.
+Tell us, and we will build with the updater left out. You then distribute the
+installers and each user runs them. Nothing in the deployment changes.
 
 ---
 
@@ -322,7 +317,7 @@ Windows always has a keychain (DPAPI, tied to the Windows sign-in) and so does
 macOS (Keychain). Only a computer without one — in practice Linux without a
 Secret Service such as GNOME Keyring or KWallet, or a stripped-down VDI image —
 is affected. There the desktop keeps these in a plain file in the
-user's profile, readable by anything running as that user, as it always did.
+user's profile, readable by anything running as that user.
 
 Users stay signed in across restarts in every case. On a computer without a
 keychain, the plain file is the only way to keep the sign-in without asking
@@ -335,11 +330,23 @@ without a keychain.
 
 ## 10. Desktop modules
 
-**The desktop downloads no modules and needs no Java runtime:** the mobile
+**No mobile module is downloaded and no Java runtime is needed:** the mobile
 UI-test engine is part of the app, the Android helpers ship inside it, and the
-iOS driver is built on the Mac from the app's own sources (Xcode). The admin
-panel's **Desktop modules** page is for desktops older than 1.1.0 only; leave
-it empty.
+iOS driver is built on the Mac from the app's own sources (Xcode). Leave the
+**Mobile UI-test engine** and **iOS simulator driver** rows of **Desktop app →
+Modules** empty.
+
+**Browser engines are downloaded.** The first time a computer runs a web UI
+test on Firefox or Safari (WebKit), the desktop downloads that engine, with
+FFmpeg for Firefox and, on Windows, winldd. Chrome tests use the Google Chrome
+installed on the computer; where there is none, they run on Chrome for Testing,
+downloaded the same way. By default these come from Playwright's site,
+`cdn.playwright.dev`. To serve them from your own server, upload each zip under
+**Desktop app → Modules → Browser engines for web tests**, with the download
+link it came from: a desktop then takes a hosted build from the Callman server
+(and keeps it only when its SHA-256 matches), and anything not hosted from the
+CDN. Where testers' computers cannot reach `cdn.playwright.dev`, host every
+build they need; the error a desktop shows names the files.
 
 ## 11. Connecting desktops to your server
 
@@ -380,12 +387,12 @@ setting up the next time it starts.
 
 Send users the installer download links and the connect link from the card.
 After installing, the user opens the link; Callman asks *"Connect to
-callman.yourcompany.local?"* and, on yes, restarts on your server. A link is
+callman.corp.internal?"* and, on yes, restarts on your server. A link is
 never applied without that question, and is ignored on a computer IT locked.
 
 ### By hand
 
-On the first-run screen the user types the address — `callman.yourcompany.local`
+On the first-run screen the user types the address — `callman.corp.internal`
 is enough; `https://` and `/api` are added. Callman checks it before saving and
 says what is wrong: not reachable (VPN?), not answering over https, a
 certificate this computer does not trust (install your company's CA

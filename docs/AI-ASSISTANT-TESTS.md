@@ -19,7 +19,7 @@ The `ai-worker` must reach the assistant under test and the AI models that judge
 
 ## AI models
 
-AI models are added in the admin panel under **AI Settings → Connected AI providers**: OpenAI, Anthropic, Google Gemini, DeepSeek, or an OpenAI-compatible server (Ollama, vLLM, LiteLLM, a company gateway). To keep answers inside your network, use your own server: Gemini, DeepSeek, OpenAI and Anthropic send what they judge to that provider. Personal data is masked before a judge reads an answer.
+AI models are added in the admin panel under **AI settings → Group connections**: OpenAI, Anthropic, Google Gemini, DeepSeek, or an OpenAI-compatible server (Ollama, vLLM, LiteLLM, a company gateway). To keep answers inside your network, use your own server: Gemini, DeepSeek, OpenAI and Anthropic send what they judge to that provider. Personal data is masked before a judge reads an answer.
 
 ## Settings
 

@@ -30,8 +30,8 @@ Set both halves, or neither. `./scripts/preflight.sh` fails if you do only one.
 In `.env`:
 
 ```dotenv
-# was: COMPOSE_PROFILES=bundled-mongo,bundled-redis
-COMPOSE_PROFILES=bundled-redis
+# was: COMPOSE_PROFILES=bundled-mongo,bundled-redis,ui-runner,storage
+COMPOSE_PROFILES=bundled-redis,ui-runner,storage
 
 MONGODB_URI=mongodb://callman_user:s3cr3t@mongo.corp.internal:27017/callman?authSource=admin
 ```
@@ -54,7 +54,7 @@ the same database and needs no separate setting.
 ## Example: both databases yours
 
 ```dotenv
-COMPOSE_PROFILES=
+COMPOSE_PROFILES=ui-runner,storage
 
 MONGODB_URI=mongodb://callman_user:s3cr3t@mongo.corp.internal:27017/callman?authSource=admin
 REDIS_URL=redis://:r3d1sp4ss@redis.corp.internal:6379
@@ -243,7 +243,7 @@ If `/health/ready` returns **503**, the `checks` object names which one failed.
 Restore the profiles and comment out the URIs:
 
 ```dotenv
-COMPOSE_PROFILES=bundled-mongo,bundled-redis
+COMPOSE_PROFILES=bundled-mongo,bundled-redis,ui-runner,storage
 # MONGODB_URI=...
 # REDIS_URL=...
 ```
@@ -258,7 +258,7 @@ To bring your data over, see [BACKUP.md](BACKUP.md).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Backend log: `MongoDB connection established` naming the wrong host | You set `MONGODB_URI` but left `bundled-mongo` in `COMPOSE_PROFILES` on an older release, where compose overrode your value | Update to this release; run `preflight.sh`, which flags the conflict |
+| Backend log: `MongoDB connection established` naming the wrong host | `MONGODB_URI` is defined twice in `.env` (only the last line counts), or names another host than you meant | Run `preflight.sh`; keep one `MONGODB_URI` line, and remove `bundled-mongo` from `COMPOSE_PROFILES` when you use your own MongoDB |
 | `MongoServerSelectionError` / timeouts | Container cannot reach the host, or the DB binds only to `127.0.0.1` | Use `host.docker.internal` for a DB on this machine; check `bindIp` and firewall |
 | `Authentication failed` | Wrong `authSource`, or unencoded special characters in the password | Add `?authSource=admin`; percent-encode the password |
 | `self signed certificate in certificate chain` | Private CA not trusted | Put the PEM in `certs/` and add `tlsCAFile=/certs/<name>.pem` |

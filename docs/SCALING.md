@@ -78,14 +78,13 @@ Rules of thumb:
 - `scripts/autoscale-worker.sh` is hardcoded to the **worker** service and its
   queue math (hundreds of cheap jobs per worker) — do **not** point it at
   `ui-runner`.
-- The current runner image runs a proper PID 1 (`tini`) that reaps
-  crashed Chromium helper processes, launches Chromium with
+- The runner image runs a proper PID 1 (`tini`) that reaps crashed
+  Chromium helper processes, launches Chromium with
   `--disable-dev-shm-usage` (so `shm_size` is 1 GB, not 2) and bounds
-  `browser.close()`; the "restart it nightly" hygiene is no longer needed,
-  though still harmless.
+  `browser.close()`; no nightly restart is needed.
 - Rolling restarts: the runner drains in-flight browser runs for
   `SHUTDOWN_TIMEOUT_MS` (compose sets 120 s for this service, paired with
-  `stop_grace_period`), so `docker compose up -d` no longer kills a run mid-way.
+  `stop_grace_period`), so `docker compose up -d` does not kill a run mid-way.
 
 ## Why running many workers is safe
 

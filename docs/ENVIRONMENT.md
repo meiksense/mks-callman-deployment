@@ -18,7 +18,7 @@ placeholders you must replace.
 | `JWT_REFRESH_SECRET` | ✅ | — | Signs refresh tokens. ≥ 32 chars, **different** from the others. |
 | `CALLMAN_ADMIN_VERSION` | — | `CALLMAN_VERSION` | Admin panel image version. Set it only when we tell you to run another admin image. |
 | `SESSION_TOKEN_ENCRYPTION_SECRET` | ✅ | — | Encrypts stored sessions. ≥ 32 chars, **different**. |
-| `CONNECTION_ENCRYPTION_KEY` | ✅ | — | Encrypts saved DB/connection credentials. ≥ 32 chars, **different**. **Shared with the admin panel** — see below. |
+| `CONNECTION_ENCRYPTION_KEY` | ✅ | — | Encrypts saved DB/connection credentials and the values of secret environment variables. ≥ 32 chars, **different**. **Shared with the admin panel** — see below. |
 | `INTERNAL_API_SECRET` | recommended | `CONNECTION_ENCRYPTION_KEY` | The password the admin panel uses on the backend's internal API. ≥ 32 chars, **different** from the four. Without it the panel sends `CONNECTION_ENCRYPTION_KEY` there and the backend logs a warning. |
 | `CONNECTION_ENCRYPTION_KEY_PREVIOUS` | — | — | Only while replacing the key — see [Rotating `CONNECTION_ENCRYPTION_KEY`](#rotating-connection_encryption_key). |
 
@@ -57,8 +57,9 @@ Nothing becomes unreadable at any step; users notice nothing.
 
    (Helm: `kubectl exec deploy/<release>-backend -- npm run secrets:rotate`.)
    It takes a database backup first (like a migration), re-encrypts every
-   stored secret — connection credentials, managed connections, the company
-   and personal AI keys, storage, LDAP and notification-channel secrets — and
+   stored secret — connection credentials, managed connections, the values of
+   secret environment variables, the company and personal AI keys, storage,
+   LDAP and notification-channel secrets — and
    reports how many it changed. `failed: 0` means every secret now uses the
    new key. A secret no key opens is listed and left as it is.
 5. Remove `CONNECTION_ENCRYPTION_KEY_PREVIOUS` and restart again. Keep the
@@ -85,24 +86,24 @@ follow the rotation steps above, so the old key stays in `_PREVIOUS` until
 `secrets:rotate` ran).
 
 > **The license is NOT an environment variable.** It is a signed certificate
-> installed once through the admin panel (**On-Prem → License**) and stored in
+> installed once through the admin panel (**System → License**) and stored in
 > the database — so renewing it needs no `.env` edit and no restart. See
-> [INSTALL.md § 8](INSTALL.md#8-activate-your-license). (`CALLMAN_LICENSE_KEY` is a leftover from an
-> older design and is ignored; you can delete it from your `.env`.)
+> [INSTALL.md § 8](INSTALL.md#8-activate-your-license).
 
 ## Databases
 
-`COMPOSE_PROFILES` decides which databases this stack runs for you. Everything
+`COMPOSE_PROFILES` decides which databases and optional services this stack runs for you. Everything
 here is set in `.env` — **`docker-compose.yml` is never edited**.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `COMPOSE_PROFILES` | ✅ | `bundled-mongo,bundled-redis` | Which bundled databases to run. Remove `bundled-mongo` to use your own MongoDB, `bundled-redis` for your own Redis, or leave it empty for both. Add `ui-runner` to also run the UI-test runner (scheduled web UI tests in a headless browser), and/or `storage` to run the storage gateway for large files — both described below. |
+| `COMPOSE_PROFILES` | ✅ | `bundled-mongo,bundled-redis,ui-runner,storage` | Which bundled databases and services to run. Remove `bundled-mongo` to use your own MongoDB, `bundled-redis` for your own Redis. `ui-runner` runs the UI-test runner (scheduled web UI tests in a headless browser) and `storage` the storage gateway for large files — both described below; remove one to leave it out. |
 
-### UI-test runner (optional, profile `ui-runner`)
+### UI-test runner (profile `ui-runner`)
 
 Runs users' **web UI test flows on the server on a schedule** (headless
-Chromium). Opt-in because it is heavy: the image is ~2 GB on disk and every
+Chromium). On by default (Compose: the `ui-runner` profile; Helm:
+`uiRunner.enabled`). It is heavy: the image is ~2 GB on disk and every
 replica should be budgeted ~2 GB RAM. Without it, everything else works —
 the app just answers "UI runner unavailable" to schedule/run requests.
 
@@ -110,14 +111,15 @@ the app just answers "UI runner unavailable" to schedule/run requests.
 |---|---|---|---|
 | `UITEST_WORKER_CONCURRENCY` | — | `2` | Browsers per runner replica (1–5). Parallel web tests = replicas × this. |
 | `UITEST_RUN_MAX_DURATION_MS` | — | `900000` | Per-run time limit (ms). A run over the limit is stopped and reported failed. |
-| `UITEST_REPORT_RETENTION_DAYS` | — | `90` | How long server run reports are kept. Newer backends apply a changed value on the next `migrate` run (`0` = keep forever); leave it unset to keep the current window. |
+| `UITEST_REPORT_RETENTION_DAYS` | — | `90` | How long server run reports are kept. A changed value applies on the next `migrate` run (`0` = keep forever); leave it unset to keep the current window. |
 | `UITEST_FAILURE_SCREENSHOT_MAX_BYTES` | — | `300000` | Failure screenshot size budget; `0` disables screenshots. |
 
-### Storage gateway (optional, profile `storage`)
+### Storage gateway (profile `storage`)
 
 Handles **large files** — mobile build artifacts, screen recordings, oversized
-imports. It is a connector, not a store: the files go to the S3 / MinIO /
-FileNet you connect in the admin panel under **Storage**, so they stay in your
+imports, desktop installers. On by default (Compose: the `storage` profile;
+Helm: `storage.enabled`). It is a connector, not a store: the files go to the S3 / MinIO /
+FileNet you connect in the admin panel under **System → Storage**, so they stay in your
 own infrastructure and your own backup regime. It runs from the same image as
 the backend, so there is nothing extra to pull, and it holds no state, so it is
 safe to scale and adds nothing to back up.
@@ -128,7 +130,7 @@ Full guide, including connecting a provider and switching between them:
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `CALLMAN_STORAGE_PORT` | — | `8081` | The port the gateway listens on and is published on. Clients download hundreds of MB from it directly, which is why it is not proxied through the API. |
-| `CALLMAN_STORAGE_PUBLIC_URL` | ⚠️ | unset | The address your users and CI reach the gateway on, e.g. `https://callman.corp.internal` — no trailing slash, no `/storage` path. Callman puts it in every upload/download link, which is how your provider's endpoint and credentials never reach a client. Unset works only when clients talk to the published port directly. |
+| `CALLMAN_STORAGE_PUBLIC_URL` | ⚠️ | unset | The address your users and CI reach the gateway on, e.g. `https://callman.corp.internal` — no trailing slash, no `/storage` path. Callman puts it in every upload/download link, which is how your provider's endpoint and credentials never reach a client. Unset works only when clients talk to the published port directly. Helm derives it from the storage Ingress/Route host. |
 | `STORAGE_MAX_UPLOAD_BYTES` | — | `524288000` (500 MB) | Largest single file anyone may upload. Rejected from the request headers, so an oversized upload costs one round trip. **Raise your reverse proxy's body limit to match** or the proxy cuts the upload before it reaches Callman. |
 | `CALLMAN_STORAGE_HEALTH_PORT` | — | `9092` | Health/metrics port, internal to the Compose network (not published) — like the worker's 9090 and the UI runner's 9091. |
 | `STORAGE_SPILL_DIR` | — | `/tmp` | Scratch space for providers that cannot accept a stream and need the whole file first. A transfer buffer, not a cache — files are deleted as soon as the upload completes. Size it for (concurrent uploads × largest file). |
@@ -208,7 +210,7 @@ is enabled in the panel — see
 | `ADMIN_API_DOCS_ENABLED` | optional | off in production | Serves the Swagger page at `/admin/docs` (it lists every route and is readable by anyone who reaches the port; calling a route still needs a login). Set `true` to turn it on. |
 | `CORS_ORIGINS` | optional | `http://localhost:5173` | Admin API allowed browser origins — only needed if the UI is served cross-origin. |
 | `RATE_LIMIT_MAX` | optional | `300` | Admin API request rate cap. |
-| `KPI_ENGINE_ENABLED` | optional | `true` | Runs the team-KPI engine (QA / KPI in the panel, the KPI page in the desktop): a per-minute check that recomputes KPI results on the refresh interval set in **QA / KPI → Settings** and freezes ended weeks and quarters. Safe with several admin replicas (a lease in MongoDB lets one compute at a time). `false` stops all KPI computation; the pages then show the last results. See [KPI.md](KPI.md). |
+| `KPI_ENGINE_ENABLED` | optional | `true` | Runs the team-KPI engine (Quality & KPI in the panel, the KPI page in the desktop): a per-minute check that recomputes KPI results on the refresh interval set in **Quality & KPI → KPI settings** and freezes ended weeks and quarters. Safe with several admin replicas (a lease in MongoDB lets one compute at a time). `false` stops all KPI computation; the pages then show the last results. See [KPI.md](KPI.md). |
 
 \* `ADMIN_BOOTSTRAP_EMAIL` + `ADMIN_BOOTSTRAP_PASSWORD` are needed only to seed
 the **first** admin. Once an admin exists you can remove them.
@@ -264,7 +266,7 @@ compose file, or your backend runs on another host, you MUST set it in `.env`.
 | `SCRIPT_WORKER_POOL_SIZE` | `2` | Warm script threads per worker; every scenario script runs there, off the worker's event loop, capped at `SCRIPT_WORKER_HEAP_MB` (128) each. |
 | `SCENARIO_MAX_RESPONSE_BYTES` | `10485760` | Largest HTTP response a request node buffers; bigger responses fail the node. |
 | `SCENARIO_REPORT_RETENTION_DAYS` | `0` (keep forever) | Auto-delete scenario run reports older than this. Applied by the `migrate` step on every start; `0` never deletes. `UITEST_RESULT_RETENTION_DAYS` and `NOTIFICATION_RETENTION_DAYS` work the same way. All windows: [Data retention](#data-retention--every-window-in-one-table). |
-| `AUDIT_LOG_ENABLED` | `true` | Records the workspace event history (`workspace_events`): who created, changed or deleted what, and when. Read in the app under **Workspace settings → Activity** by any workspace member, and platform-wide in the admin panel's **Activity Log**. Accepts `true/false`, `1/0`, `yes/no`, `on/off`; anything else fails at startup rather than being guessed. Turning it off stops the recording — the product keeps working and the Activity tab simply shows nothing. |
+| `AUDIT_LOG_ENABLED` | `true` | Records the workspace event history (`workspace_events`): who created, changed or deleted what, and when. Read in the app under **Workspace settings → Activity** by any workspace member, and platform-wide in the admin panel's **Audit → User activity**. Accepts `true/false`, `1/0`, `yes/no`, `on/off`; anything else fails at startup rather than being guessed. Turning it off stops the recording — the product keeps working and the Activity tab simply shows nothing. |
 | `WORKSPACE_EVENT_RETENTION_DAYS` | `0` (keep forever) | Auto-delete workspace event rows older than this. Applied by the `migrate` step on every start; `0` never deletes, which is the documented default for the audit trail. Set a window only if your retention policy requires one — the trail is append-only otherwise, and this TTL is the only thing in the system that removes a row from it. |
 | `SCHEDULE_MONITOR_CACHE_TTL_SECONDS` | `20` | How long the desktop's **Scheduled runs** view caches a page of results, per user and per filter set. Every open view polls, so this is what keeps N desktops from becoming N cross-collection aggregations per tick. `0` disables the cache — useful only while investigating staleness. |
 | `SCHEDULE_MONITOR_STALE_GRACE_MINUTES` | `15` | How far a schedule's next run may slip into the past before **Scheduled runs** flags it as overdue. A run is legitimately "due" for a moment while a worker picks it up; past this, the queued job was probably lost (no worker running, or Redis was flushed). |
@@ -273,10 +275,10 @@ compose file, or your backend runs on another host, you MUST set it in `.env`.
 | `UI_RUNNER_SHUTDOWN_TIMEOUT_MS` | `120000` | How long in-flight browser runs may finish when the ui-runner container stops (compose `stop_grace_period` is 150 s). |
 | `KAFKA_LISTENER_MAX_PER_PROCESS` / `KAFKA_LISTENER_MAX_PER_USER` | `50` / `5` | Kafka requests run on the server: a live listener is one open streaming response held by a backend process. The most listeners one process holds for all users together, and for one user. Over either, the desktop is told to close one (`429`). |
 | `KAFKA_LISTENER_MAX_MESSAGES` | `10000` | Messages one live Kafka listener delivers before it ends on its own (reason `limit`). |
-| `AUTH_REQUIRE_SESSION_PROOF` | `false` | `true`: a desktop that resumes a session must prove it with its refresh token, not only its device id. Desktop builds older than the one that sends the proof then have to sign in again, so turn it on once every desktop is on a current build. Off: sessions whose desktop has sent the proof once are protected anyway. |
-| `REALTIME_ENABLED` | `true` | Live updates: desktops listen on `/api/realtime/stream` instead of polling every few seconds. `false` = they poll as before. Tuning knobs (`REALTIME_HEARTBEAT_MS`, `REALTIME_MAX_STREAM_MS`, `REALTIME_STREAM_MAXLEN`, `REALTIME_MAX_STREAMS_PER_USER`) are in [REALTIME.md](REALTIME.md). |
+| `AUTH_REQUIRE_SESSION_PROOF` | `false` | `true`: a desktop that resumes a session must prove it with its refresh token, not only its device id. Every on-prem desktop sends the proof. Off: sessions whose desktop has sent the proof once are protected anyway. |
+| `REALTIME_ENABLED` | `true` | Live updates: desktops listen on `/api/realtime/stream` instead of polling every few seconds. `false` = they poll every few seconds. Tuning knobs (`REALTIME_HEARTBEAT_MS`, `REALTIME_MAX_STREAM_MS`, `REALTIME_STREAM_MAXLEN`, `REALTIME_MAX_STREAMS_PER_USER`) are in [REALTIME.md](REALTIME.md). |
 | `METRICS_ENABLED` | `true` | Expose Prometheus `/metrics` (incl. `bullmq_jobs_waiting`) and the collectors behind `/ops/*`. Set `false` to disable. See [MONITORING.md](MONITORING.md). |
-| `OPS_TOKEN` | _(unset)_ | When set, `/ops/*` and every `/metrics` endpoint require `Authorization: Bearer <OPS_TOKEN>` (give the same token to Prometheus). `/health/*` stays open. Unset = open, as before. |
+| `OPS_TOKEN` | _(unset)_ | When set, `/ops/*` and every `/metrics` endpoint require `Authorization: Bearer <OPS_TOKEN>` (give the same token to Prometheus). `/health/*` stays open. Unset = open. |
 | `OUTBOUND_DENY_CIDRS` | _(cloud-metadata ranges)_ | IP ranges scenario / collection runs, mocks, webhooks and the AI integration may not call. Empty = `169.254.0.0/16, fd00:ec2::254/128, 100.100.100.200/32` (the cloud instance-metadata service). Your internal networks stay reachable. `none` disables the check. Not applied inside the UI runner's browser — see [NETWORK.md](NETWORK.md). |
 | `SCHEDULE_RECONCILE_INTERVAL_MS` | `300000` | How often the worker and the UI runner re-arm an enabled schedule whose next run went missing (a crash, a flushed Redis). `0` = only at start-up. |
 | `LOG_LEVEL` | `info` | Minimum log level (`debug` / `info` / `warn` / `error`). Health probes, `/metrics` scrapes and `/ops/*` are logged at `debug`, so they are invisible by default; set `debug` only while investigating. |
@@ -305,8 +307,9 @@ migrate Job sees them).
 | UI-test results mirrored from desktops | forever | `UITEST_RESULT_RETENTION_DAYS` · Helm `retention.uiTestResultDays` |
 | Read notifications | forever | `NOTIFICATION_RETENTION_DAYS` · Helm `retention.notificationDays` |
 | Audit trail (`workspace_events`) | forever | `WORKSPACE_EVENT_RETENTION_DAYS` · Helm `retention.workspaceEventDays` — keep `0` unless your policy requires a window |
-| AI call audit | 365 days | Admin panel → **AI → Retention** |
-| AI content (chat messages, prompts and answers kept in run reports) | until deleted | Admin panel → **AI → Retention** |
+| AI call audit | 365 days | Admin panel → **AI settings → Retention** |
+| AI content (chat messages, prompts and answers kept in run reports) | until deleted | Admin panel → **AI settings → Retention** |
+| What was sent to the AI, with the answers (only while **Store what was sent to the AI** is on; off by default) | 30 days | Admin panel → **AI settings → Retention → Keep sent prompts for** |
 | AI assistant test cases | 90 days | `AI_RUN_RETENTION_DAYS` (backend and worker env; applies to new runs) |
 
 `0` means "keep forever" (request history: no age limit) everywhere. A shorter
@@ -323,19 +326,32 @@ window deletes the older data for good — export what you need first.
 
 | Variable | Default | Description |
 |---|---|---|
-| `PUBLIC_API_BASE_URL` | _(unset)_ | **Set this.** The absolute URL your users' desktops reach this backend on — scheme included, no trailing slash. See the warning below. |
+| `PUBLIC_API_BASE_URL` | _(unset)_ | **Set this.** The absolute URL your users' desktops reach this backend on — scheme included, no trailing slash. See the warning below. Helm derives it from the backend Ingress/Route host. |
+| `PUBLIC_API_PROXY_HOPS` | `0` | For the [Public API](PUBLIC_API.md) token IP allowlist: how many proxies in front of the backend add to `X-Forwarded-For`. `0` — none, the address of the connection itself (Compose without a proxy); `1` — one reverse proxy or ingress controller; `2` — e.g. an L7 load balancer in front of the ingress. Callman takes the address that many places from the right, so a caller cannot slip an allowed address into the header. Compose behind a reverse proxy: set it in `.env`. Helm sets `1` whenever the backend has an Ingress or a Route; `backend.proxyHops` overrides it. |
 | `MOCK_PUBLIC_BASE_URL` | _(unset → `PUBLIC_API_BASE_URL`)_ | Where mock APIs are published (`<base>/mock/<id>`): the mock server's own domain, or leave unset when `/mock/` on the API host is routed to it. See [MOCK-SERVER.md](MOCK-SERVER.md). |
 | `MOCK_SERVE_ON_API` | `true` | Set `false` once your proxy sends mock traffic to the mock server: the API then redirects `/mock/*` there and never runs a mock. |
 | `CALLMAN_MOCK_PORT` | `8082` | The mock server's port (published by compose). |
 | `MOCK_IP_RATE_LIMIT_PER_SECOND` | `300` | Per-IP flood fuse on the mock server, per process (`0` = off). |
 | `CLIENT_ORIGIN` | _(unset)_ | Comma-separated browser origins allowed by CORS. |
 
-> ⚠️ **`PUBLIC_API_BASE_URL` stopped being optional when desktop auto-update
-> arrived.** It is what every desktop is told to fetch its updates from, so a
-> wrong value sends the whole fleet at the wrong host. Leaving it unset is worse
-> than it looks: the backend then falls back to the scheme and host of the
-> incoming request, and behind a reverse proxy that does not forward
-> `X-Forwarded-Proto` that yields `http://` — which the macOS updater refuses.
+> ⚠️ **Set `PUBLIC_API_BASE_URL`.** It is what every desktop is told to fetch
+> its updates from, and the address AI tools sign in on (MCP), so a wrong value
+> sends the whole fleet at the wrong host. Leaving it unset is worse than it
+> looks: the backend then falls back to the scheme and host of the incoming
+> request, and behind a reverse proxy that does not forward `X-Forwarded-Proto`
+> that yields `http://` — which the macOS updater and the MCP sign-in refuse.
+
+### MCP endpoint (AI tools)
+
+The backend serves its own MCP endpoint, `POST /api/v1/mcp` (streamable HTTP,
+JSON responses), with an OAuth sign-in under `/api/v1/oauth/*` and
+`/.well-known/oauth-*`: AI tools connect to it by URL. Your proxy must pass
+these paths to the backend ([NETWORK.md](NETWORK.md#the-mcp-endpoint)).
+
+| Variable | Default | Description |
+|---|---|---|
+| `MCP_LOOPBACK_URL` | `http://127.0.0.1:$PORT` | Where the MCP tools call this API back, as the caller's token. The default is the same backend process; change it only if the backend cannot reach itself on loopback. |
+| `MCP_TOOL_WAIT_CEILING_SECONDS` | `45` | 5–900. A tool that waits for a run (a scenario, a UI test) answers with the run's report id after this many seconds, so a proxy in front does not cut the call. Keep the proxy's read timeout above it. |
 
 ### Mock data, sessions and imports (mock engine v2)
 
@@ -357,7 +373,7 @@ imports) and by the mock server (traffic), so set them once in `.env` (Helm:
 | `MOCK_SESSION_IDLE_TTL_MINUTES` | `60` | 5–1440. An unused test session is dropped, with its records, after this. |
 | `MOCK_MAX_DATA_OPS_PER_REQUEST` | `25` | 5–200. Data operations one mock request may run (cascades and `_expand` included); above it `500`. |
 | `MOCK_DATA_QUERY_TIMEOUT_MS` | `2000` | 100–30000. MongoDB `maxTimeMS` of one data query. |
-| `MOCK_MAX_IMPORT_BYTES` | `2097152` (2 MB) | 1 KB–20 MB. The largest OpenAPI / Postman / Callman file `POST /api/import/mocks` accepts (`413 MOCK_IMPORT_TOO_LARGE` above it). The request carries the file as JSON, so your proxy's body limit for the API must be about 1.5× this (nginx defaults to 1 MB). |
+| `MOCK_MAX_IMPORT_BYTES` | `2097152` (2 MB) | 1 KB–20 MB. The largest OpenAPI / Postman / Callman file `POST /api/import/mocks` accepts (`413 MOCK_IMPORT_TOO_LARGE` above it). The request carries the file as JSON, so your proxy's body limit for the API must be about 1.5× this (nginx defaults to 1 MB; the chart's backend Ingress allows 16 MB). |
 
 Storage: one MongoDB document per record (`mockRecords`) and per namespace
 (`mockNamespaces`). Both expire with their mock (TTL). Renewing or deleting a
@@ -373,7 +389,6 @@ deployment then updates itself from your own storage. The full runbook is
 
 | Variable | Default | Description |
 |---|---|---|
-| `PUBLIC_API_PROXY_HOPS` | `1` | For the [Public API](PUBLIC_API.md) token IP allowlist: how many proxies in front of the backend add to `X-Forwarded-For`. `1` — one ingress / reverse proxy (the usual case); `2` — e.g. an F5 / L7 load balancer in front of the ingress; `0` — ignore the header. Callman takes the address that many places from the right, so a caller cannot slip an allowed address into the header. Helm: `backend.extraEnv`. |
 | `HTTP_REQUEST_TIMEOUT_MS` | `120000` | **Raise to `1800000`.** Node applies this to the WHOLE request, body included, so at the default a 400 MB installer upload is cut off after two minutes with a 408 — most of the way through the progress bar. The upload endpoint refuses up front when this is too small for the file, naming the value to set. |
 | `DESKTOP_RELEASE_MAX_ARTIFACT_BYTES` | `2147483648` (2 GiB) | Per-installer ceiling, checked against the size the build's own update file declares before a byte moves. |
 | `RATE_LIMIT_DESKTOP_FEED_MAX_PER_USER` | `120` | Update checks per user per window. Keyed on the user, not the IP — a few hundred desktops behind one NAT share an address. The installer download itself is not throttled. |
@@ -400,7 +415,7 @@ required).
 
 | Variable | Default | Description |
 |---|---|---|
-| `TELEGRAM_ENABLED` | `true` | **To disable, set it EMPTY** (`TELEGRAM_ENABLED=`) — that works on every version. Newer backends also read `false`, `0`, `no`, `off` as off (older ones read *any* non-empty text, `false` included, as ON). When enabled in production you MUST also set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or the app won't start. Newer backends also treat a missing line as OFF when `CALLMAN_EDITION=onprem`. Enabled, it sends error reports to `api.telegram.org` (outbound internet). |
+| `TELEGRAM_ENABLED` | off on-prem | Off when the line is missing or empty (`TELEGRAM_ENABLED=`, as in `.env.example`), or `false`, `0`, `no`, `off`; `true` turns it on. Any other value stops the backend at start. Enabled in production, you MUST also set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or the app won't start; it then sends error reports to `api.telegram.org` (outbound internet). |
 | `TELEGRAM_BOT_TOKEN` | _(unset)_ | Required only if Telegram is enabled. |
 | `TELEGRAM_CHAT_ID` | _(unset)_ | Required only if Telegram is enabled. |
 
@@ -411,8 +426,8 @@ required).
 | `SKIP_MIGRATION_CHECK` | `false` | Emergency override: let the app boot even with pending migrations. Leave `false`. |
 | `SKIP_MIGRATION_BACKUP` | `false` | Skip the pre-migration `mongodump`. Leave `false`. |
 | `BACKUP_REQUIRED` | `false` | If `true`, a failed backup aborts the migration (default: warn + continue). |
-| `BACKUP_KEEP_COUNT` | `0` | Keep only the newest N pre-migration archives in `MONGODB_BACKUP_DIR` after a successful backup. `0` keeps all of them, as before; `10` is a sensible value. |
-| `BACKUP_KEEP_DAYS` | `0` | Also remove archives older than N days (never the newest one), so deleted data doesn't live on in old dumps. `0` = no age limit, as before; `30` is a sensible value. |
+| `BACKUP_KEEP_COUNT` | `0` | Keep only the newest N pre-migration archives in `MONGODB_BACKUP_DIR` after a successful backup. `0` keeps all of them; `10` is a sensible value. |
+| `BACKUP_KEEP_DAYS` | `0` | Also remove archives older than N days (never the newest one), so deleted data doesn't live on in old dumps. `0` = no age limit; `30` is a sensible value. |
 | `MIGRATION_SPOOL_DIR` | _(the container's temp dir)_ | [Server migration](SERVER-MIGRATION.md), on the server being copied: where the snapshot is written before it is sent. Needs free space of about the database's size while a migration runs; removed afterwards. |
 | `MIGRATION_MAX_PAUSE_MS` | `1800000` | Server migration: the longest changes may wait while the snapshot is taken (10 s – 6 h). Past it the run fails and the server takes changes again. |
 
@@ -420,13 +435,13 @@ required).
 
 | Variable | Default | Description |
 |---|---|---|
-| `AI_PROXY_URL` | _(unset — direct)_ | Forward proxy for **every AI provider call the server makes**: the AI Settings key, managed AI connections and users' personal keys — chats, AI Testing steps, the scenario AI node, model lists and key checks. `http://host:port` or `https://host:port`; credentials in the URL if the proxy wants them (`http://user:pass@proxy:3128`, redacted in logs). |
+| `AI_PROXY_URL` | _(unset — direct)_ | Forward proxy for **every AI provider call the server makes**: the company key (AI settings → Company AI), AI connections and users' personal keys — chats, AI Testing steps, the scenario AI node, model lists and key checks. `http://host:port` or `https://host:port`; credentials in the URL if the proxy wants them (`http://user:pass@proxy:3128`, redacted in logs). |
 | `AI_NO_PROXY` | `NO_PROXY` | Hosts reached directly despite the proxy, comma-separated: `ollama.corp.internal`, `10.1.2.3:11434`, `.ai.corp.internal` (subdomains), `*` (all). |
 | `NODE_EXTRA_CA_CERTS` | _(unset)_ | The CA of a proxy that re-signs HTTPS (TLS inspection), or of an internal model server: put the PEM in `certs/` and set `/certs/<bundle>.pem`. |
 
 Only AI traffic uses `AI_PROXY_URL`: the requests users send from scenarios
 and schedules, database connections and other outbound calls are not affected
-(Node.js ignores `HTTPS_PROXY` for them, as before). Set the variables for the
+(Node.js ignores `HTTPS_PROXY` for them). Set the variables for the
 backend **and** the worker (in compose both read `.env`; in Helm use
 `backend.extraEnv` and `worker.extraEnv`). Tested through a logging proxy:
 company / managed / personal calls and HTTPS providers go through it, a host in
@@ -458,7 +473,7 @@ servers (**11.2 / 11g**) need the Oracle **Instant Client**, which Oracle's
 license does not let us ship inside the image. Install it once from the
 admin panel:
 
-1. **Admin panel → On-Prem → Database drivers.**
+1. **Admin panel → Desktop app → Database drivers.**
 2. Click **Download from Oracle** (the server needs internet access), or
    download the *Instant Client Basic Light* zip for your servers yourself
    (Linux x86-64 or ARM64, version 19) and upload it. Upload the Windows
@@ -496,7 +511,7 @@ Two lines in `.env` — remove the bundled profile, set the URI. You never edit
 `docker-compose.yml`:
 
 ```dotenv
-COMPOSE_PROFILES=bundled-redis        # our Redis, your MongoDB
+COMPOSE_PROFILES=bundled-redis,ui-runner,storage   # our Redis, your MongoDB
 MONGODB_URI=mongodb://user:pass@mongo.corp.internal:27017/callman?authSource=admin
 ```
 

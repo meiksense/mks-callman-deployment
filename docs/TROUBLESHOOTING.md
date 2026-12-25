@@ -73,7 +73,7 @@ fails with a message about the license. Backend log shows:
 **Cause:** the deployment has no valid license certificate installed, or the
 installed one expired and its grace period is over.
 
-**Fix:** open the admin panel (`http://<host>:5100`) → **On-Prem → License** →
+**Fix:** open the admin panel (`http://<host>:5100`) → **System → License** →
 paste the certificate we provided → **Activate license**. Callman applies it
 within a minute; no restart. If you do not have a current certificate, contact
 info@meiksense.com.
@@ -209,11 +209,11 @@ redis-cli -u "$REDIS_URL" config get maxmemory-policy
 
 ## "No UI test runner is available in this deployment" (UI test schedules)
 
-**Cause:** the optional `ui-runner` service is not running — the profile is
-not enabled, the container is down, or it stopped answering more than ~30
-seconds ago.
+**Cause:** the `ui-runner` service is not running — its profile was removed
+from `.env` (Helm: `uiRunner.enabled: false`), the container is down, or it
+stopped answering more than ~30 seconds ago.
 
-**Fix:** enable/check it per [UI-RUNNER.md](UI-RUNNER.md):
+**Fix:** check it per [UI-RUNNER.md](UI-RUNNER.md):
 ```bash
 grep COMPOSE_PROFILES .env          # must include: ui-runner
 docker compose ps                   # ...-ui-runner-1 should be healthy
@@ -230,10 +230,11 @@ restarts, browser launch errors, run time limit) at the end of
 **Cause:** one of three things, in order of likelihood.
 
 1. **No provider is connected or activated.** Large files go to storage *you*
-   own; Callman does not guess. Open the admin panel → **Storage**, add your S3 /
+   own; Callman does not guess. Open the admin panel → **System → Storage**, add your S3 /
    MinIO (or a Local volume to try it out), press **Test connection**, then
    **Set as active**.
-2. **The `storage` profile is not enabled**, so the gateway is not running:
+2. **The `storage` profile was removed from `.env`** (Helm: `storage.enabled:
+   false`), so the gateway is not running:
    ```bash
    grep COMPOSE_PROFILES .env       # must include: storage
    docker compose ps                # callman-storage should be healthy
@@ -288,7 +289,7 @@ a checksum mismatch, which is fixed by re-uploading that one file.
 
 A connection test reads *This Oracle version needs the Oracle Instant Client*.
 The database is Oracle 11g (or older than 12.1) and no Oracle client is
-installed yet. Install it once in the admin panel (**On-Prem → Database
+installed yet. Install it once in the admin panel (**Desktop app → Database
 drivers → Download from Oracle** or upload the zip, then **Apply now**) — see
 [ENVIRONMENT.md](ENVIRONMENT.md#connecting-to-old-oracle-databases).
 
@@ -331,7 +332,7 @@ it; you must also stop us from running our own database.
 
 **Fix:** remove the matching profile in `.env`, then `docker compose up -d`:
 ```dotenv
-COMPOSE_PROFILES=bundled-redis        # bundled-mongo removed → your MongoDB
+COMPOSE_PROFILES=bundled-redis,ui-runner,storage   # bundled-mongo removed → your MongoDB
 MONGODB_URI=mongodb://user:pass@mongo.corp.internal:27017/callman?authSource=admin
 ```
 `./scripts/preflight.sh` reports this conflict explicitly.

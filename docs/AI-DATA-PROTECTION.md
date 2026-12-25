@@ -1,27 +1,32 @@
 # AI data protection
 
 What Callman does with your data before it reaches an AI model, and what an
-administrator controls. Settings are under **Admin panel → AI Settings → AI
-data protection**; which AI source each feature may use is in
+administrator controls. Settings are under **AI settings** in the admin panel —
+the **Data masking**, **Model access**, **Testers' computers**, **Policy** and
+**Retention** tabs; which AI source each feature may use is in
 [AI-POLICY.md](AI-POLICY.md).
 
-**Defaults.** Until an administrator changes something here, AI Testing
-masks, every other AI feature sends data as it is, every AI source and
-provider is allowed, and AI Testing keeps its original screenshots for 90
-days — as before these settings existed. Two defaults are the safer choice
-instead: only the model servers you list are trusted with unmasked data (not
-every server on the company network, nor a model on the tester's own
-computer), and on-prem AI stops while the desktop app can't read the policy.
-Every other restriction below is a switch the administrator turns on.
+**Defaults.** An installation starts with every switch that protects data
+without turning a feature off **on**; the administrator can turn each one off.
+Switches that would stop a feature (AI sources and providers, screenshots,
+secure screens, files, API or Hybrid mode) start allowed. Until an administrator saves a
+setting, Callman uses these:
 
-| Setting | Default | On |
-|---|---|---|
-| Mask personal data in every AI feature | off (AI Testing only) | [Masking](#masking) in every feature, on the server and the desktop, and in what the MCP server returns |
-| Trust every model server on the company network | off | On: any server on a private address — and a model on the tester's own computer — sees data unmasked, listed or not (see [trusted model servers](#trusted-model-servers)) |
-| Personal AI keys may use their own server address | on | Off: personal keys only reach their provider's public API |
-| Refuse AI when the policy can't be read | on (on-prem) | Off: while the policy can't be read the app goes on with Callman's defaults |
-| Keep only the masked copy of screenshots | off | [AI Testing files](#ai-testing-files-on-testers-computers) keep the masked copy only |
-| Allowed AI providers, accounts on the computer | all | Only the providers / sources you tick |
+| Setting | Tab | Default | What it does |
+|---|---|---|---|
+| Mask personal data in every AI feature | Data masking | on | [Masking](#masking) in every feature, on the server and the desktop, and in what the MCP server returns. Off: only AI Testing masks |
+| Hide all test data in UI test reports | Data masking | on | Every test data value is hidden in UI test reports, not only the secret-looking ones. Off: only values whose name or format looks secret |
+| AI Testing → Also hide: Identity, Health | Data masking | on (the other categories off) | ID, passport and tax numbers, birth dates, health data are hidden from the AI Testing model on top of the always-hidden values |
+| Keep only the masked copy of screenshots | Testers' computers | on | [AI Testing files](#ai-testing-files-on-testers-computers) keep the masked copy only |
+| Send screenshots to the AI model | Testers' computers | on | Off: [no screenshot reaches a model](#screenshots-to-the-model) |
+| Trust every model server on the company network | Model access | off | On: any server on a private address — and a model on the tester's own computer — sees data unmasked, listed or not (see [trusted model servers](#trusted-model-servers)) |
+| Personal AI keys may use their own server address | Model access | off | On: a personal key may name its own base URL instead of its provider's public API |
+| Allowed AI providers | Model access | all | Only the providers you tick |
+| Refuse AI when the policy can't be read | Policy | on | Off: while the policy can't be read the app goes on with Callman's defaults |
+| What Cilo may change: Ask before every change, Cilo can't delete | Policy | on | The workspace assistant asks before each change and deletes nothing |
+| AI Testing (API / Hybrid): Ask before every change, Testers can't send real values | Data access | on | The AI asks before every data change and sends no real values from users' own connections |
+| AI sources, accounts on the computer included | Policy (AI policy) | all allowed | See [AI-POLICY.md](AI-POLICY.md) and [Accounts on the computer](#accounts-on-the-computer-and-provider-plans) |
+| Store what was sent to the AI | Retention | off | See [AI audit](#ai-audit) |
 
 ## Masking
 
@@ -34,11 +39,11 @@ write them by their token.
 
 | Where | Applies to |
 |---|---|
-| Callman server, in front of every hosted model call | Request AI, the workspace, scenario and diagram assistants, the scenario AI node, AI Testing steps and scenario writing on a company key, an AI connection or a personal key. Applied whatever the desktop sent, so an old or modified desktop can't send values around it. |
+| Callman server, in front of every hosted model call | Request AI, the workspace, scenario and diagram assistants, the scenario AI node, AI Testing steps and scenario writing on a company key, an AI connection or a personal key. Applied whatever the desktop sent, so a modified desktop can't send values around it. |
 | The desktop app, before a call leaves the computer | The same features on a subscription, an AI command-line tool or a model server (Ollama). AI Testing masks on every source (screens, element lists, test data) with the setting on or off. |
 | The MCP server | Run results and report values it hands an AI tool. |
 
-With the setting on, the workspace assistant also sees values under secret
+With the setting on (the default), the workspace assistant also sees values under secret
 header, query and field names as `••••`, and Scenario AI sees environment
 values as `••••` (the app keeps the real ones). Users cannot turn masking off.
 A model on the tester's own computer, or a model server the administrator
@@ -53,13 +58,13 @@ The AI audit marks a call that went as it is because the setting is off as
 | Card number | `[CARD-1 ••5158]` | 13–19 digits as cards are printed, Luhn check |
 | Account number | `[ACCOUNT-1 ••1944]` | 16+ digits, or the usual account groupings |
 | IBAN | `[IBAN-1 ••1944]` | Country length and mod-97 check |
-| FIN, ID card | `[FIN-1]`, `[ID-1]` | Labelled personal ID (FIN), or 7 mixed capitals and digits; ID-card serial numbers |
+| National ID number, ID card | `[FIN-1]`, `[ID-1]` | A labelled national ID number, or 7 mixed capitals and digits; ID-card serial numbers |
 | Phone number | `[PHONE-1 ••67]` | National formats; other countries written with `+` |
 | Email | `[EMAIL-1]` | Address shape |
 | JWT | `[JWT-1]` | Header `eyJ…` and its dot, also when cut short |
 | API key, token | `[SECRET-1]` | Issuer prefixes (`sk-`, `sk_live_`, `AIza`, `AKIA`, `ghp_`, `github_pat_`, `glpat-`, `xox?-`, `npm_`); the value after `Bearer`, `Basic` or `Token` |
-| Password, secret | `[SECRET-2]` | The value after a label: `password: …`, `"api_key": "…"`, `token=…`, `client_secret`, `şifrə`, `parol`… — a value with a digit, or 12+ characters of mixed case |
-| CVV, expiry, PIN / OTP, VÖEN, BIC | `[CVV-1]`, `[EXPIRY-1]`, `[CODE-1]`, `[TAXID-1]`, `[BIC-1]` | The value after its label (`CVV: 123`, `exp 09/26`, `OTP 551234`, `VÖEN 1234567890`, `SWIFT DEUTDEFF`); an expiry printed right after a card; a BIC with a digit in its location code |
+| Password, secret | `[SECRET-2]` | The value after a label: `password: …`, `"api_key": "…"`, `token=…`, `client_secret`, and the same labels in some other languages — a value with a digit, or 12+ characters of mixed case |
+| CVV, expiry, PIN / OTP, tax ID, BIC | `[CVV-1]`, `[EXPIRY-1]`, `[CODE-1]`, `[TAXID-1]`, `[BIC-1]` | The value after its label (`CVV: 123`, `exp 09/26`, `OTP 551234`, `TIN 1234567890`, `SWIFT DEUTDEFF`); an expiry printed right after a card; a BIC with a digit in its location code |
 | Test data (AI Testing) | `{{key}}` | A key or a value that says it is personal: password, pin, otp, card, iban, phone, email, name, address, birth date, jwt, bearer, session, cookie… |
 | Your own formats | `[CUSTOMER_NUMBER-1]` | Regular expressions an administrator adds |
 
@@ -101,14 +106,14 @@ servers, 6.97 million characters — on 2 November 2026:
 | Kind | Hits | What they were |
 |---|---|---|
 | Secret | 8 | TypeScript type annotations (`secret: Uint8Array`) and one doc placeholder (`--token=<x>`) |
-| FIN | 2 | A 7-character piece of a base64 integrity hash, one product code |
+| National ID | 2 | A 7-character piece of a base64 integrity hash, one product code |
 | Account | 1 | A 16-digit millisecond timestamp |
 | Email, phone, card | 64, 12, 1 | Example values in docs and tests: real-shaped, so hidden as intended |
 
-Before the labelled-secret check required a digit or a long mixed-case value,
+Without the rule that a labelled secret has a digit or a long mixed-case value,
 code ternaries and assignments (`hidden ? "password" : "text"`,
-`token: tokenValue`) produced 81 secret hits; that rule is why a plain-word
-secret is missed. A false positive only means the model sees a token instead of
+`token: tokenValue`) produce 81 secret hits on the same files; that rule is why
+a plain-word secret is missed. A false positive only means the model sees a token instead of
 the value; the answer gets the real value back.
 
 ## Your own formats and names
@@ -126,8 +131,8 @@ one of these names is hidden whatever it looks like: in test data, JSON
 (`contractRef: string e.g. …`).
 
 The server and the desktops pick up a change within a minute. Every change is
-in **Audit Log** as `ai-data-controls.update`, with each changed setting's
-value before and after.
+in the admin panel's **Audit → Admin actions** as `ai-data-controls.update`,
+with each changed setting's value before and after.
 
 The same detection, your formats and names included, also runs on **AI
 Knowledge** sources when they are indexed: values are hidden in the stored
@@ -160,10 +165,10 @@ company AI gateway, Ollama's `/v1`) or Ollama itself.
 
 | Where the model is called from | How to connect it |
 |---|---|
-| The Callman server (Request AI, the assistants, AI Testing on a server source, the scenario AI node) | **AI → Company AI** with provider **OpenAI-compatible server**, or an AI connection for chosen groups under **AI → Group connections**: the server's base URL with `/v1` and the model name, a key if the server wants one. The server reaches it through `AI_PROXY_URL` / `AI_NO_PROXY` like any provider ([ENVIRONMENT.md](ENVIRONMENT.md)). |
+| The Callman server (Request AI, the assistants, AI Testing on a server source, the scenario AI node) | **AI settings → Company AI** with provider **OpenAI-compatible server**, or an AI connection for chosen groups under **AI settings → Group connections**: the server's base URL with `/v1` and the model name, a key if the server wants one. The server reaches it through `AI_PROXY_URL` / `AI_NO_PROXY` like any provider ([ENVIRONMENT.md](ENVIRONMENT.md)). |
 | The desktop app (models people run themselves, AI Testing on the computer) | Each tester's **Settings → AI → On this computer → Ollama → Address** points at the shared Ollama (`http://ollama.corp.internal:11434`), or their own. |
 
-Then, in the admin panel:
+Then, in the admin panel under **AI settings**:
 
 1. **Model access → Trusted model servers**: add the server's `host:port`, so
    it sees data unmasked (otherwise it is masked like a cloud model).
@@ -188,11 +193,12 @@ ChatGPT and Gemini sign-ins and command-line tools, Cursor, Ollama). The server
 refuses a provider off the list (`AI_PROVIDER_NOT_ALLOWED`) and the app hides
 it. With every provider ticked there is no allowlist.
 
-**Personal AI keys may use their own server address** is on by default, as
-before. Turned off, a key a user saves for themselves always goes to its
-provider's public API: the server refuses a key with its own base URL
-(`AI_BASE_URL_NOT_ALLOWED`) before it contacts that address, also when the key
-is checked, and a key saved earlier with its own base URL stops working.
+**Personal AI keys may use their own server address** is off by default: a key
+a user saves for themselves always goes to its provider's public API, and the
+server refuses a key with its own base URL (`AI_BASE_URL_NOT_ALLOWED`) before it
+contacts that address, also when the key is checked. Turned on, a personal key
+may name its own base URL (a company AI gateway, say); turned off again, a key
+saved with its own base URL stops working.
 
 ## Accounts on the computer and provider plans
 
@@ -220,14 +226,10 @@ rely on them. For real data, use a paid plan with a data processing agreement
 through the company key or an AI connection.
 
 **Accounts on the computer** (a Claude, ChatGPT or Gemini sign-in, or an AI
-command-line tool) run under that person's own account and its terms. On a
-new on-prem installation, and on one where the AI policy was never saved, they
-are **off** for every feature until an administrator ticks them. AI Settings
-shows a reminder next to the company key and in the AI policy.
-
-**Changed in this release.** If you never saved the AI policy, testers who used
-a sign-in or a command-line tool on their computer lose it until you allow it.
-A policy you saved keeps your choices.
+command-line tool) run under that person's own account and its terms. They
+are allowed for every feature until an administrator unticks them in the AI
+policy. **AI settings** shows a reminder about plans next to the company key
+and in the policy.
 
 Callman signs in to these accounts with the vendors' own command-line sign-in
 clients. Whether that use fits each vendor's terms is under legal review; until
@@ -236,7 +238,7 @@ under a consumer plan.
 
 ## AI audit
 
-**Admin panel → AI audit** lists every AI model call, one row each:
+**AI activity → Audit** in the admin panel lists every AI model call, one row each:
 
 | Field | |
 |---|---|
@@ -249,16 +251,24 @@ under a consumer plan.
 | Tokens, screenshot | Tokens the provider reported; whether a screenshot went |
 | AI Knowledge | The Knowledge sources whose parts went into the prompt |
 
-Prompts, answers, screenshots and keys are never recorded. Filter by user,
-feature, source, where the call was sent from, result, masking and date, and
-export the filtered rows as **CSV** or **JSON Lines** for a SIEM (up to 50,000
-rows per export; each export is itself in Audit Log as `ai-audit.export`).
+Screenshots and keys are never recorded. Prompts and answers are not recorded
+either unless an administrator turns on **AI settings → Retention → Store what
+was sent to the AI** (off by default): then the text each AI call sent to the
+model and the answer it got back are kept as they went (masked where masking is
+on), from the server and from testers' computers, never screenshots. Only super
+admins can read them, from AI audit, and every view is recorded in **Audit**. **Keep
+sent prompts for** (1–3650 days, default 30) sets how long, never longer than
+the audit record.
+
+Filter by user, feature, source, where the call was sent from, result, masking
+and date, and export the filtered rows as **CSV** or **JSON Lines** for a SIEM
+(up to 50,000 rows per export; each export is itself in **Audit → Admin
+actions** as `ai-audit.export`).
 
 A desktop that can't reach the server keeps its events in its data folder
 (`ai-audit-queue.json`) and sends them when it can, with their original time.
-A desktop older than this release does not report its on-computer calls.
 
-**Retention.** AI data protection → **Keep AI audit records for** (7–3650
+**Retention.** **AI settings → Retention → Keep AI audit records for** (7–3650
 days, default 365). The worker deletes older rows once a day.
 
 ### Masking counts and unmasked calls
@@ -291,13 +301,13 @@ either. To keep data in:
 
 An AI Testing run keeps, on the tester's computer under `~/.callman/ai-engine/runs/<run>/`,
 a screenshot per step, the recorded screens (texts and positions) and the
-steps. Admin panel → **AI Settings → AI data protection → On testers'
-computers**:
+steps. Admin panel → **AI settings → Testers' computers** (and **Retention** for
+how long):
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Keep only the masked copy of screenshots** | off | Personal data — card and account numbers, IBANs, FINs, phones, emails, keys and your own formats — is blacked out on every screenshot the run keeps, hidden in the recorded screen texts and in the steps, **whatever the model is** (a model on the tester's computer sees the screen in full; the files still keep only the masked copy). A screenshot where the data can't be placed (the page couldn't be read in full, a text no element owns) is not kept. Exported reports are built from these files, so they carry the masked copy too. Off (the default, as before): the original screenshots are kept. |
-| **Keep AI Testing runs for** | 90 days, as before | Older runs are deleted when the app starts, every 6 hours and after each run. |
+| **Keep only the masked copy of screenshots** | on | Personal data — card and account numbers, IBANs, national ID numbers, tax IDs, phones, emails, keys and your own formats — is blacked out on every screenshot the run keeps, hidden in the recorded screen texts and in the steps, **whatever the model is** (a model on the tester's computer sees the screen in full; the files still keep only the masked copy). A screenshot where the data can't be placed (the page couldn't be read in full, a text no element owns) is not kept. Exported reports are built from these files, so they carry the masked copy too. Off: the original screenshots are kept. |
+| **Keep AI Testing runs for** (Retention) | 90 days | Older runs are deleted when the app starts, every 6 hours and after each run. |
 
 Testers can also:
 
@@ -309,7 +319,7 @@ Testers can also:
 
 **Test data** (Data tab: the PINs, passwords and phone numbers a scenario
 types) is kept encrypted with the computer's keychain (`ai-test-data.bin`),
-no longer in the app's local storage. On a computer without a keychain it is
+not in the app's local storage. On a computer without a keychain it is
 kept in a plain file, like the app's other local secrets
 ([DESKTOP-APP.md §9](DESKTOP-APP.md#9-computers-without-a-system-keychain)).
 
@@ -317,21 +327,21 @@ kept in a plain file, like the app's other local secrets
 the app has to show them to the same user, so a key the app holds protects
 nothing from that user's account or from malware running as it, and every
 report would have to be decrypted to be read. What keeps them safe instead:
-only the masked copy is kept once the administrator turns it on, the run folders are readable only
+only the masked copy is kept (on by default), the run folders are readable only
 by the user (mode 700), they are deleted after the retention above, and the
 disk is protected by the operating system's full-disk encryption (FileVault
 / BitLocker / LUKS), which company workstations usually already require.
 
 ## Screenshots to the model
 
-**Send screenshots to the AI model** (AI data protection → On testers'
-computers; on by default). Off:
+**Send screenshots to the AI model** (AI settings → Testers' computers; on by
+default). Off:
 
 - no screenshot of the app or page under test reaches any model — web,
   Android and iOS, whatever the tester's Vision setting; the AI works from the
   page's text and the screen's element list, and the run log says so;
 - the Callman server refuses an AI Testing step that carries an image
-  (`403 AI_SCREENSHOTS_NOT_ALLOWED`) — an older desktop can't send one either;
+  (`403 AI_SCREENSHOTS_NOT_ALLOWED`), so no desktop can send one around the setting;
 - a connection on the tester's computer gets the text without the image.
 
 On, personal data on a screenshot is blacked out for cloud models from the
@@ -368,7 +378,7 @@ OCR may come later as an extra check on top of masking.
 
 Payment apps and other high-security apps mark screens secure: the phone and every screenshot
 taken inside it show them black. **Capture screens the app marks secure**
-(AI data protection → On testers' computers; on by default) decides
+(AI settings → Testers' computers; on by default) decides
 whether Callman may still capture them, for AI Testing **and** the UI-test
 screen mirror:
 
@@ -405,18 +415,17 @@ What people ask the AI and what it answers is stored in the Callman database:
 Request AI and assistant chats, scenario assistant proposals, and the prompt and
 answer of an AI node in a scenario run report.
 
-- **Keep AI conversations for** (AI data protection, 0–3650 days, default 0 =
+- **Keep AI conversations for** (AI settings → Retention, 0–3650 days, default 0 =
   until a user or an admin deletes them). Once a day the worker deletes older
   messages and the conversations left empty, and clears the AI node prompt and
   answer in older run reports (the report itself stays).
-- **Delete AI conversations** (AI Settings): one user's, everyone's before a
-  date, or both. Irreversible; in Audit Log as `ai-content.purge` with the
-  counts.
+- **Delete AI conversations** (AI settings → Retention): one user's, everyone's
+  before a date, or both. Irreversible; in **Audit → Admin actions** as
+  `ai-content.purge` with the counts.
 - **Deleting a Callman user** deletes their AI conversations and their personal
   AI keys too (counts in the `callman.user.cascade_delete` audit entry). Their
   AI audit records stay until the audit retention removes them: they hold no
   content.
-- A scenario assistant proposal never stores environment values; proposals
-  saved by older versions get them hidden by the first daily run.
+- A scenario assistant proposal never stores environment values.
 
 Backups taken before a deletion still hold the data; see [BACKUP.md](BACKUP.md).

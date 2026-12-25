@@ -76,10 +76,8 @@ them (`413`) makes it send smaller ones, down to 256 KB, which is slower; below
 that the migration fails and says so.
 
 - nginx: `client_max_body_size 8m;` for `/api/migration-peer/`.
-- The Helm chart's Ingress / OpenShift Route need nothing: the Route has no
-  body limit, and the ingress-nginx default (1 MB) only makes it slower. Add
-  `nginx.ingress.kubernetes.io/proxy-body-size: "8m"` to
-  `backend.ingress.annotations` for full speed.
+- The Helm chart's Ingress / OpenShift Route need nothing: the chart sets a
+  16 MB body limit on the backend Ingress, and the Route has no body limit.
 
 ## Afterwards
 

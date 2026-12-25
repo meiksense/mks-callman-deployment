@@ -8,7 +8,7 @@ Callman supports two ways to sign in:
 
 Both are configured in the **admin panel**, not in `.env`. Open
 `http://<this-host>:5100` (or your `CALLMAN_ADMIN_PORT`), log in, and go to
-**On-Prem → Authentication**.
+**System → Authentication**.
 
 Changes apply within about 30 seconds. **No `.env` edit, no restart, and no
 shell access to the server** — including for the CA certificate, which you
@@ -302,9 +302,9 @@ default; it needs **Email delivery** set up first ([EMAIL.md](EMAIL.md)).
 What users see: after the password, "Check your email" with six boxes; the
 mail shows the code, the account, the device and the IP, and a "Wasn't you?"
 warning. If the mail cannot be sent the sign-in stops with a clear message —
-it never lets the person in without the code. Desktops older than the version
-that brought this feature show "A sign-in code was sent to your email. Update
-Callman desktop to enter it." and cannot sign in until they are updated.
+it never lets the person in without the code. A desktop build without the code
+screen shows "A sign-in code was sent to your email. Update Callman desktop to
+enter it." and cannot sign in until it is updated.
 
 **Password reset by email.** With **Email delivery → Notifications →
 Password reset code** on and no external "Forgot password?" link set, local

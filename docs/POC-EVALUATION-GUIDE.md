@@ -1,26 +1,28 @@
-# Evaluating Callman in a field PoC: what to run, what to capture, what to expect
+# Evaluating Callman: what to run, what to capture, what to expect
 
-For teams that score each capability only after running it themselves. For every area:
-how to exercise it, the evidence worth keeping, and the limits we know about — so a
+For teams that score each capability after running it themselves. For every area:
+how to exercise it, the evidence worth keeping, and the known limits — so a
 "Partial" is written down with its caveat, not discovered later. Setup first:
 [PILOT-QUICKSTART.md](PILOT-QUICKSTART.md); network and egress: [NETWORK.md](NETWORK.md).
 
 Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel and UI-test runner
-1.1.0, `callme-cli` 1.17.0, `callman-mcp` 0.21.0, and the desktop app from
-1.1.0 on (it is released on its own versions). Older builds differ where noted.
+1.1.0, `callme-cli` 2.0.1, `callman-mcp` 1.0.1, and the desktop app 1.1.0
+and later (it is released on its own versions).
 
 ## Admin panel (users, groups, roles, tokens, workspaces)
 - **Run:** create a group, add users, flag an approver; log into the panel as `analyst`, `admin`
-  and `super_admin` (three roles) and as an admin **scoped to one group** (Admin Users → Group access).
-  Create a CI token (desktop: Workspace settings → CI Tokens) and a personal token (Settings → AI tools)
+  and `super_admin` (three roles) and as an admin **scoped to one group** (Audit & admins → Admin users → Group access).
+  Create a CI token (desktop: Workspace settings → CI Tokens) and a personal token (Settings › MCP)
   with only `collections:read`.
 - **Capture:** a denied action as an API response, not a hidden button. Examples:
   `POST /api/collections` with the read-only personal token → `403 PAT_SCOPE_MISSING` with
   `details.required`; a CI token on a non-pipeline route → `403 PAT_ROUTE_FORBIDDEN`; an `analyst`
   calling a panel write → `403 INSUFFICIENT_PERMISSION`.
 - **Know:** the panel is read-only over Callman data by default (`CALLMAN_DB_WRITE_ENABLED=false`): revoking a
-  token or ending a session answers *write disabled* until you enable it. A CI token acts with its creator's
-  access, not only inside one workspace. The panel has no MFA/SSO. Revocation takes effect within ~30 s.
+  token or ending a session answers *write disabled* until you enable it. A CI token starts and reads only the
+  scenarios of the workspace it was created in (**Testing → Pipeline runs → Pipeline collection policy → CI
+  tokens run only their own workspace's scenarios**, on by default); turned off, it acts with its creator's
+  access in every workspace. The panel has no MFA/SSO. Revocation takes effect within ~30 s.
 
 ## Collections and requests
 - **Run:** HTTP methods GET…OPTIONS; auth none / bearer / basic / API key / OAuth 2.0 (client credentials,
@@ -36,8 +38,7 @@ Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel an
   a post-response script (`pm.response.to.have.jsonSchema(...)`). **Kafka event matching is a scenario node**,
   not a request tab: build one scenario (Request → Database → Redis → Kafka → Assertion) and run it.
 - **Capture:** the run report of that scenario (all four checks in one report) and the request's results in
-  the Test results tab. The same request through `callme run` gives the same DB/Redis verdict (CLI
-  1.9.1 and later).
+  the Test results tab. The same request through `callme run` gives the same DB/Redis verdict.
 - **Know:** a single request cannot carry a Kafka check. Contracts are path rules (type, range, enum, format,
   …); a full JSON Schema is a script call or the scenario request node's Schema tab.
 
@@ -122,9 +123,10 @@ Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel an
 - **Run:** a read-only personal token in an AI tool; `callman-mcp doctor`; ask for `whoami`.
 - **Capture:** the tool list (a read-only token sees only the tools it can use), a session transcript, the
   token's permission list.
-- **Know:** 120 tools (a token sees only those it can use); tool output, including response-body previews,
-  goes to the language model of the AI tool. `CALLMAN_API_URL` is required — `callman-mcp` does not start
-  without it (since 0.10.0).
+- **Know:** a token sees only the tools it can use; tool output, including response-body previews, goes to
+  the language model of the AI tool. `CALLMAN_API_URL` is required — `callman-mcp` does not start without it.
+  An AI tool can also connect to the server's own MCP endpoint by URL (`<server>/api/v1/mcp`, signing in
+  through OAuth) instead of running `callman-mcp`.
 
 ## Database connections
 - **Run:** a connection per engine you use (Oracle, PostgreSQL, MySQL, SQL Server, MongoDB) with **Test
@@ -134,7 +136,7 @@ Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel an
   it shows.
 - **Know:** the desktop and the server connect from different machines — open the database ports from the
   workstations and from the cluster ([DATABASE-CONNECTIONS.md](DATABASE-CONNECTIONS.md)). Oracle 11g needs
-  the Oracle client: admin panel → Database drivers for the server, one click in the desktop.
+  the Oracle client: admin panel → Desktop app → Database drivers for the server, one click in the desktop.
 
 ## Diagrams and connections
 - **Run:** create a diagram (by hand, from Mermaid/BPMN, or from a database schema); export PNG/SVG/PDF/JSON/Mermaid.
@@ -142,17 +144,17 @@ Versions this guide describes: Callman on-prem 1.1.0 — backend, admin panel an
   has a manual *Refresh schema*. Connections are managed in the Connections menu and travel in scenario
   exports without secrets.
 
-## KPI continuity
-- **Run:** map your current run events to Callman's report output with the fields above.
+## KPIs and run data
+- **Run:** compare the run data your reports need with Callman's report output and the fields below.
 - **Available per scenario run:** run id, scenario id/name/version, status, start/end, duration, priority,
   trigger type and token name, environment, node and test counts, failed node. **Missing:** git commit and
   pipeline id in server reports (the CLI's own JSON has them), duration percentiles, per-assertion detail in the
   list feed (it is in the full report).
-- **Team KPIs:** in the admin panel, **QA / KPI → KPI catalog → New team KPI** creates your Grafana panels from templates
-  (regression automation coverage, weekly run pass ratio, executed vs regression scope, "Will Be Automated"
-  backlog, regression share) per squad, tribe and the organization, with min / target per quarter. Mark tests
-  with the KPI fields (regression scope, automation status, test key, leave out of KPIs) in the desktop or in
-  bulk in **Test inventory**; every user sees their own squad and tribe in the desktop's **KPI** page. Field
-  mapping, the validity rule and where numbers differ (manual Jira cases are not counted):
+- **Team KPIs:** in the admin panel, **Quality & KPI → KPI catalog → New team KPI** creates team KPIs from
+  templates (regression automation coverage, automation run pass ratio, regression execution coverage,
+  automation backlog, regression share) per squad, tribe and the organization, with min / target per quarter.
+  Mark tests with the KPI fields (regression scope, automation status, test key, leave out of KPIs) in the
+  desktop or in bulk in **Test inventory**; every user sees their own squad and tribe in the desktop's **KPI**
+  page. How Callman counts, the validity rule and what is not counted (tests that live only in another tool):
   [KPI.md](KPI.md). Grafana reads the same numbers through the Public API with an admin-minted token
   ([GRAFANA.md](GRAFANA.md), [PUBLIC_API.md](PUBLIC_API.md)).

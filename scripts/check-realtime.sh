@@ -6,7 +6,7 @@
 # Run it from a machine on the users' network, against the SAME address the
 # desktops use (through your reverse proxy / load balancer), e.g.
 #
-#     ./scripts/check-realtime.sh https://callman.yourcompany.local
+#     ./scripts/check-realtime.sh https://callman.corp.internal
 #
 # It opens the backend's 3-second probe stream (no sign-in needed) and times
 # when the first event arrives:
@@ -44,7 +44,7 @@ now_ms() {
 
 BASE="${1:-}"
 if [[ -z "$BASE" ]]; then
-  echo "Usage: $0 <backend URL, e.g. https://callman.yourcompany.local>" >&2
+  echo "Usage: $0 <backend URL, e.g. https://callman.corp.internal>" >&2
   exit 2
 fi
 BASE="${BASE%/}"

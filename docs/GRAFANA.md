@@ -7,7 +7,7 @@ panels to it. The full API reference is [PUBLIC_API.md](PUBLIC_API.md).
 
 ## 1. Create a token
 
-In the admin panel: **Integration → Public API → New token**.
+In the admin panel: **System → Public API → New token**.
 
 | Step | Choose |
 |---|---|
@@ -78,7 +78,7 @@ providers:
 The dashboard selects KPIs by their **template key** (`regression_automation_coverage`,
 `weekly_run_pass_ratio`, `regression_execution_coverage`, `automation_backlog`), so it
 works on any Callman as long as the KPIs were created from those templates in
-**QA / KPI → KPI catalog**. A KPI's `kpiId` may be its id, its template key or its name.
+**Quality & KPI → KPI catalog**. A KPI's `kpiId` may be its id, its template key or its name.
 
 Infinity returns a query's columns in alphabetical order; the dashboard's tables put
 them back in order with an *Organize fields* transformation — do the same in your own

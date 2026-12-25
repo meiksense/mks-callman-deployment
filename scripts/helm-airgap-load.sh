@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Load an airgap bundle into an internal registry (run INSIDE the customer
+# Load an airgap bundle into an internal registry (run INSIDE your offline
 # network, from the extracted bundle directory):
 #
-#   tar -xzf callman-helm-airgap-<version>.tar.gz -C bundle && cd bundle
+#   mkdir -p bundle && tar -xzf callman-helm-airgap-<version>.tar.gz -C bundle && cd bundle
 #   ./helm-airgap-load.sh registry.corp.internal
 #
 # Retag convention matches the chart's global.imageRegistry override: the

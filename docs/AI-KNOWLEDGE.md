@@ -15,7 +15,7 @@ else's.
 - **Nothing leaves your network** except the selected snippets. They go to the
   model provider the user's AI request already goes to.
 - **It can't break the AI.** With nothing added, nothing matching, the feature
-  switched off or Mongo slow, the AI answers exactly as before.
+  switched off or Mongo slow, the AI answers without it.
 
 ## Requirements
 
@@ -23,12 +23,12 @@ else's.
 - The desktop app adds knowledge itself for the AI features that run on the
   user's own model (see [Where it is used](#where-it-is-used)); on the
   company's hosted model the server adds it.
-- For AI tools (Claude Code, Cursor and others): **callman-mcp 0.10.1** or newer with the
-  `search_knowledge` tool.
+- For AI tools (Claude Code, Cursor and others): the `search_knowledge` tool of
+  `callman-mcp` or of the server's MCP endpoint.
 
 ## Adding knowledge
 
-Admin panel → **AI Knowledge** → **Add source**. Each source has a **kind**:
+Admin panel → **AI → Knowledge** → **Add source**. Each source has a **kind**:
 
 | Kind | What you give it | How it is split |
 |---|---|---|
@@ -95,29 +95,29 @@ says so when a source is cut), 8 MB per upload.
 
 Every part is checked while it is indexed, with the same detection as AI
 calls ([AI data protection](AI-DATA-PROTECTION.md)): card and account numbers,
-IBANs, FINs, phones, emails, JWTs, API keys, bearer tokens, labelled
-passwords, CVV / PIN / codes, and your own formats and secret field names.
+IBANs, national ID numbers, tax IDs, phones, emails, JWTs, API keys, bearer
+tokens, labelled passwords (password labels in other languages included),
+CVV / PIN / codes, and your own formats and secret field names.
 A collection's test scripts, a defect CSV or a runbook can hold real ones.
 
 Each source has a **Secrets and personal data** setting:
 
 | Choice | What happens |
 |---|---|
-| **Keep them as written** (default, as before the check existed) | The parts are stored and sent to the AI as they are; the list says what was found, so you can clean the source or choose one of the others |
+| **Keep them as written** (default) | The parts are stored and sent to the AI as they are; the list says what was found, so you can clean the source or choose one of the others |
 | **Hide them** | The value is replaced in the stored part: `Test card [hidden card number], key [hidden secret]`. The value itself is never stored in the index, and no AI feature or AI tool receives it |
 | **Don't index the source** | Nothing new is indexed while the source holds any. The source shows *Blocked: secrets or personal data* with what was found, and keeps serving its last good parts (already hidden). Remove the values and **Reindex** |
 
 The list says what was found, by kind and count — never the values: *Holds
 secrets or personal data: 1 card number, 1 JWT. They are hidden in its parts.*
 (or *The AI gets them as written* while the source keeps them).
-The re-index toast says it too, and the Audit Log entry of a re-index
+The re-index toast says it too, and the admin panel's **Audit** entry of a re-index
 (`ai-knowledge.source.reindex`) carries the counts (`sensitiveFound`).
 
 A *Hide them* source's parts are checked again whenever they are read
-(Preview, every AI feature, `search_knowledge` in AI tools), so parts indexed
-before this check existed, and formats you add later, are hidden without a
-re-index. A **Reindex** makes
-it permanent in the stored parts.
+(Preview, every AI feature, `search_knowledge` in AI tools), so formats you
+add later are hidden without a re-index. A **Reindex** makes it permanent in
+the stored parts.
 
 Only the value is replaced, not the text around it, so the AI still learns
 "a test card is used here". The original source text (what you pasted or
@@ -167,13 +167,13 @@ own computer, the desktop asks the server for the same knowledge
 second way, whichever AI connection runs its steps. Either way the server
 decides what a user may see.
 
-Every AI call that used knowledge lists its sources in **AI audit** (admin
-panel), whether the call went through the server or from the desktop.
+Every AI call that used knowledge lists its sources in the admin panel's
+**AI activity → Audit**, whether the call went through the server or from the desktop.
 
 ## How strict the search is
 
 A part found by the search is sent only if it scores at least a set share of the
-best match for that question. Set it in the admin panel under **AI Knowledge →
+best match for that question. Set it in the admin panel under **AI → Knowledge →
 Search strictness**: send every match, 25%, 50% (the default) or 75%. Endpoint
 material and sources marked always included are not affected. A change reaches
 every backend process within 30 seconds, and Preview on the same page shows the
@@ -181,7 +181,7 @@ result.
 
 ## Switching it on and off
 
-- The feature flag **AI Knowledge** (`ai_knowledge`, admin panel → Features) is
+- The feature flag **AI Knowledge** (`ai_knowledge`, admin panel → System → Feature flags) is
   on by default. Turning it off for a user or group means their AI gets no
   knowledge. The sources are kept.
 - Permissions: viewing the page and the preview needs `ai-knowledge:read`

@@ -405,9 +405,8 @@ uiRunner:                           # ≈ COMPOSE_PROFILES ui-runner
   # ≈ SHUTDOWN_TIMEOUT_MS for THIS pod (overrides the shared ConfigMap value):
   # how long in-flight browser runs may finish on a rollout. Browser runs
   # take minutes, not seconds — with the shared 30 s every `helm upgrade`
-  # killed every run in flight. terminationGracePeriodSeconds is derived
-  # (+30 s). Current images accept up to 900000 (= runMaxDurationMs); very
-  # old ones cap it at 120000.
+  # would kill every run in flight. terminationGracePeriodSeconds is derived
+  # (+30 s). Up to 900000 (= runMaxDurationMs).
   drainTimeoutMs: 120000
   heapMb: 768                       # Node heap only — Chromium is separate
   mongoPool:
@@ -494,18 +493,17 @@ storage:                            # ≈ COMPOSE_PROFILES storage
     # ONLY for the "Local volume" provider, the fallback before an object store
     # is connected. Leave false and connect real storage instead.
     #
-    # ⚠ `accessModes` must be ReadWriteMany when this is on. The claim is mounted
-    # by the API Deployment as well as the gateway, because desktop release
-    # artifacts are written and served by the API process. With ReadWriteOnce the
-    # two pods can only both mount it on the same node, and a release uploaded to
-    # one would be invisible to the other.
+    # ⚠ `accessModes` must include ReadWriteMany, and the chart refuses anything
+    # else: the claim is mounted by the API Deployment as well as the gateway,
+    # because desktop release artifacts are written and served by the API
+    # process. Without a StorageClass that offers ReadWriteMany, connect S3 or
+    # MinIO instead.
     enabled: false
     mountPath: /var/lib/callman/files
     size: 50Gi
     storageClass: ""
-    # RWO caps the gateway at one replica; ReadWriteMany unlocks scaling.
     accessModes:
-      - ReadWriteOnce
+      - ReadWriteMany
   extraEnv: {}
   podAnnotations: {}
   nodeSelector: {}

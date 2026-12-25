@@ -392,7 +392,7 @@ else
   fi
 fi
 
-# ── UI-test runner (optional profile) ──
+# ── UI-test runner (profile ui-runner, on in .env.example) ──
 # Headless-browser containers are memory-hungry: warn when the profile is on
 # and the host looks tight (<4 GB available RAM).
 if [[ ",$profiles," == *",ui-runner,"* ]]; then
@@ -408,7 +408,7 @@ if [[ ",$profiles," == *",ui-runner,"* ]]; then
   fi
 fi
 
-# ── Storage gateway (optional profile) ──
+# ── Storage gateway (profile storage, on in .env.example) ──
 # It streams and stores nothing locally, so RAM and disk are not the risk here.
 # The two things that actually break a deployment are a missing public URL (every
 # download link would come out relative) and a reverse proxy that still has its
@@ -418,7 +418,7 @@ if [[ ",$profiles," == *",storage,"* ]]; then
   if [[ -z "$(env_get CALLMAN_STORAGE_PUBLIC_URL)" ]]; then
     warn "storage profile is enabled but CALLMAN_STORAGE_PUBLIC_URL is not set"
     info "Set it to the address users reach the gateway on, e.g."
-    info "  CALLMAN_STORAGE_PUBLIC_URL=https://callman.yourcompany.local"
+    info "  CALLMAN_STORAGE_PUBLIC_URL=https://callman.corp.internal"
     info "Without it download links are returned relative. See docs/STORAGE.md."
   fi
   info "Reverse proxy: route /storage/ to the gateway and disable the body limit"
@@ -498,7 +498,7 @@ if [[ "$(env_get MOCK_SERVE_ON_API | tr '[:upper:]' '[:lower:]')" == "false" ]];
     ok "mock traffic handed to the mock server (MOCK_SERVE_ON_API=false) — make sure your proxy routes it there"
   fi
 else
-  info "mocks are still served by the API (MOCK_SERVE_ON_API unset/true) — see docs/MOCK-SERVER.md to hand them to the mock server"
+  info "mocks are served by the API (MOCK_SERVE_ON_API unset/true) — see docs/MOCK-SERVER.md to hand them to the mock server"
 fi
 
 # ══════════════════════════════════════════════════════════════════════
@@ -509,14 +509,12 @@ tg_lower="$(printf '%s' "$tg" | tr '[:upper:]' '[:lower:]')"
 if [[ -z "$tg" ]]; then
   ok "Telegram error reporting disabled (no outbound internet needed)"
 elif [[ "$tg_lower" == "false" || "$tg_lower" == "0" || "$tg_lower" == "no" || "$tg_lower" == "off" ]]; then
-  ok "Telegram error reporting set to '$tg' — disabled on this backend version"
-  info "Older backend versions read any non-empty value as ON. If the backend refuses to"
-  info "start with a Telegram error, set it EMPTY instead:  TELEGRAM_ENABLED="
+  ok "Telegram error reporting disabled (TELEGRAM_ENABLED=$tg)"
 else
   if [[ -z "$(env_get TELEGRAM_BOT_TOKEN)" || -z "$(env_get TELEGRAM_CHAT_ID)" ]]; then
     bad "TELEGRAM_ENABLED=$tg but TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are missing"
     info "The backend refuses to start in production without both."
-    info "To DISABLE it, set an EMPTY value:  TELEGRAM_ENABLED=   (works on every version)"
+    info "To disable it, leave it empty or set TELEGRAM_ENABLED=false"
   else
     ok "Telegram error reporting enabled, credentials present"
     info "It sends error reports to api.telegram.org — needs outbound internet."
@@ -524,15 +522,15 @@ else
 fi
 
 # Login methods (local / LDAP) are NOT configured in .env — they live in the
-# admin panel. Flag leftovers so an upgrading install is not silently relying
-# on settings that no longer do anything.
+# admin panel. Flag them so an install does not rely on settings the backend
+# never reads.
 stale_auth="$(grep -oE '^[[:space:]]*(AUTH_PROVIDERS|PASSWORD_PROVIDER_ORDER|AUTH_PASSWORD_RESET_URL|LDAP_[A-Z_]*)=' "$ENV_FILE" 2>/dev/null \
                 | tr -d ' =' | sort -u || true)"
 if [[ -n "$stale_auth" ]]; then
-  warn "these settings are no longer used and can be deleted from .env:"
+  warn "these settings are not read by Callman and can be deleted from .env:"
   printf '%s\n' "$stale_auth" | while read -r v; do info "$v"; done
-  info "Login methods and LDAP are now configured in the admin panel:"
-  info "  http://localhost:$(env_get CALLMAN_ADMIN_PORT || echo 5100) → On-Prem → Authentication"
+  info "Login methods and LDAP are set in the admin panel:"
+  info "  http://localhost:$(env_get CALLMAN_ADMIN_PORT || echo 5100) → System → Authentication"
   info "See docs/AUTH_SETUP.md"
 fi
 

@@ -281,8 +281,8 @@ services:
   # It takes over once your reverse proxy sends mock traffic to it — either
   #   • a mock domain → this port, with MOCK_PUBLIC_BASE_URL=https://<that domain>
   #   • or `/mock/` on the API's host → this port (MOCK_PUBLIC_BASE_URL unset)
-  # — and .env has MOCK_SERVE_ON_API=false. Until then the API keeps serving
-  # /mock/* itself, exactly as before. See docs/MOCK-SERVER.md.
+  # — and .env has MOCK_SERVE_ON_API=false. Until then the API serves /mock/*
+  # itself. See docs/MOCK-SERVER.md.
   mock:
     <<: *app
     container_name: callman-mock
@@ -317,10 +317,11 @@ services:
       retries: 5
       start_period: 60s
 
-  # ── UI-test runner (optional, profile "ui-runner") ─────────────────
+  # ── UI-test runner (profile "ui-runner", on in .env.example) ────────
   # Executes WEB UI test flows on a schedule in headless Chromium. A
   # SEPARATE, browser-capable image (~2 GB — the backend image is Alpine
-  # and cannot host a browser), so it is opt-in via COMPOSE_PROFILES.
+  # and cannot host a browser); remove "ui-runner" from COMPOSE_PROFILES to
+  # leave it out.
   # Budget ~2 GB RAM per replica; parallel browsers = replicas ×
   # UITEST_WORKER_CONCURRENCY (default 2). Scale like the worker:
   #   docker compose up -d --scale ui-runner=N
@@ -371,8 +372,8 @@ services:
       start_period: 90s
 
   # Storage gateway — the HTTP surface for LARGE files (mobile build
-  # artifacts, screen recordings, oversized imports). Opt-in: add `storage`
-  # to COMPOSE_PROFILES in .env.
+  # artifacts, screen recordings, oversized imports). Profile "storage", on in
+  # .env.example; remove it from COMPOSE_PROFILES to leave the gateway out.
   #
   # It is a CONNECTOR, not a store. Files go to whichever provider you
   # connect in the admin panel under Storage (your S3 / MinIO / FileNet), so
@@ -385,8 +386,8 @@ services:
   # Why its own container at all: a 300 MB upload streamed through the API
   # process would occupy it for minutes, and the API runs with a 768 MB heap.
   # Large files go to whatever storage the admin connected in the panel — and
-  # since desktop auto-update arrived, that includes the desktop installers every
-  # machine in the deployment updates from. No extra volume or service for them:
+  # that includes the desktop installers every machine in the deployment
+  # updates from. No extra volume or service for them:
   # the release upload goes admin panel → backend → this same provider.
   # See docs/DESKTOP-APP.md.
   storage:

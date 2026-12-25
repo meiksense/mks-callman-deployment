@@ -33,7 +33,7 @@ This is an **upgrade safety net, not a backup policy.** It only runs on start
 and it lives on the same host as the database. Set up the scheduled backup
 below as well.
 
-Every dump is kept, as before, until you set a limit. Set one so deleted data
+Every dump is kept until you set a limit. Set one so deleted data
 (an AI Knowledge source, a user's chats) does not live on in old dumps
 indefinitely; the old ones are removed after each new dump:
 
@@ -194,8 +194,8 @@ Going forward again re-applies the migrations normally.
 The license certificate lives in the database, so it comes across with the
 restore — no re-activation needed.
 
-If the `storage` profile is enabled, also check the admin panel under
-**Storage**: the provider settings come across with the database, but the new
+With the storage gateway running, also check the admin panel under
+**System → Storage**: the provider settings come across with the database, but the new
 host must be able to reach that S3 / MinIO / FileNet, and any CA bundle in
 `certs/` must be copied too. Press **Test connection** to confirm before users
 do. A *Local volume* provider additionally needs its `storage_local` volume
@@ -229,5 +229,5 @@ The model is identical — back up MongoDB and you have backed up Callman:
 - **Manual/scheduled dumps**: `kubectl -n callman exec <mongo pod> -- mongodump ...`
   for the bundled store, or your DBA's own tooling for an external one.
 - A restore still requires the same `SESSION_TOKEN_ENCRYPTION_SECRET` and
-  `CONNECTION_ENCRYPTION_KEY` values (now in your Kubernetes Secret rather
-  than `.env`).
+  `CONNECTION_ENCRYPTION_KEY` values (on Helm they are in your Kubernetes
+  Secret, not in `.env`).
